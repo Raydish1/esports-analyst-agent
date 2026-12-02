@@ -174,6 +174,11 @@ def thinking(step, previous=None):
     return {"type": "thinking", "step": step, "label": thinking_label(step, previous)}
 
 
+def thinking_delta(step, text):
+    """A piece of a step's thinking as the model writes it: only for a Debug question on Ollama (streaming.chat)."""
+    return redact({"type": "thinking_delta", "step": step, "text": text})
+
+
 def short_thought(text, width=240):
     """A step's thinking in short: its last sentences, where the model settles what to do next (as ask.thought)."""
     text = " ".join((text or "").split())

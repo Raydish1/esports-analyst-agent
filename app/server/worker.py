@@ -28,8 +28,9 @@ class Busy(RuntimeError):
 
 
 class Job:
-    def __init__(self, session, question):
+    def __init__(self, session, question, debug=False):
         self.id, self.session, self.question = secrets.token_urlsafe(12), session, question
+        self.debug = debug  # asked with the Debug switch on: the agent streams its thinking (runner.Agent.chat)
         self.events, self.finished, self.ended = [], False, None
         self.position = None
         self.changed = threading.Condition()
@@ -94,7 +95,7 @@ class Worker:
 
     # Jobs
 
-    def submit(self, session_id, question):
+    def submit(self, session_id, question, debug=False):
         with self.lock:
             session = self.sessions.get(session_id)
             if session is None:
@@ -104,7 +105,7 @@ class Worker:
             if len(self.waiting) >= self.max_waiting:
                 raise Full("The queue is full. Try again in a few minutes.")
             session.busy, session.used = True, self.clock()
-            job = Job(session, question)
+            job = Job(session, question, debug)
             self.jobs[job.id] = job
             self.waiting.append(job)
             self.positions()
@@ -162,7 +163,7 @@ class Worker:
             self.positions()
         try:
             job.emit({"type": "started"})
-            job.emit(job.session.agent.ask(job.question, job.emit))
+            job.emit(job.session.agent.ask(job.question, job.emit, **({"debug": True} if job.debug else {})))
             self.figures(job)
         except LookupError as e:  # no recording, in replay mode
             job.emit(events.error(e.args[0] if e.args else "Not found."))

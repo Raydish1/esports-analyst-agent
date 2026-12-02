@@ -291,14 +291,15 @@ async function ask(question) {
     box.focus();
     return;
   }
+  const body = turn.debug ? { question, debug: true } : { question };  // with Debug on, the thinking streams in
   try {
     let job;
     try {
-      job = await api(`/api/conversations/${state.conversation}/questions`, { question });
+      job = await api(`/api/conversations/${state.conversation}/questions`, body);
     } catch (error) {
       if (error.status !== 404) throw error;
       await newConversation();  // the conversation expired: start a new one
-      job = await api(`/api/conversations/${state.conversation}/questions`, { question });
+      job = await api(`/api/conversations/${state.conversation}/questions`, body);
     }
     await follow(job.job_id, turn, bubble);
   } catch (error) {

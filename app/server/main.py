@@ -14,7 +14,8 @@ the model server's address is read here only, and redacted from every text sent 
 Routes:
     GET  /api/info                              the mode and the example questions
     POST /api/conversations                     a new conversation: {"conversation_id"}
-    POST /api/conversations/{id}/questions      {"question"}: {"job_id", "position"}
+    POST /api/conversations/{id}/questions      {"question", "debug"?}: {"job_id", "position"}; debug streams the
+                                                thinking as it's written (thinking_delta events)
     GET  /api/jobs/{id}/events                  the job's events (text/event-stream), from Last-Event-ID on
     GET  /api/jobs/{id}/poll?after=N            the same events as JSON, waiting up to POLL_WAIT s for one: for a
                                                 tunnel that holds streams back (a Cloudflare quick tunnel does)
@@ -44,6 +45,7 @@ import react  # noqa: E402
 from platform_clients import load_env  # noqa: E402  in ingest/, which react puts on the path
 import replay  # noqa: E402
 import runner  # noqa: E402
+import streaming  # noqa: E402
 import worker as workers  # noqa: E402
 
 STATIC = HERE.parent / "static"
@@ -70,6 +72,7 @@ class Opening(BaseModel):
 
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=500)
+    debug: bool = False  # the page's Debug switch: the thinking streams to the page as it's written
 
 
 def visitor(request):
@@ -133,7 +136,7 @@ def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, ear
         if not question:
             raise HTTPException(422, "The question is empty.")
         try:
-            job = worker.submit(conversation_id, question)
+            job = worker.submit(conversation_id, question, debug=body.debug)
         except KeyError:
             raise HTTPException(404, "This conversation has ended. Start a new one.")
         except workers.Busy as e:
@@ -324,7 +327,7 @@ def live_source(examples, fail, public=False):
         fail(f"The model server at {os.environ['OLLAMA_BASE_URL']} isn't reachable: {e}")
     retriever = react.retriever_or_exit(examples, fail)
     backends = {"qwen": runner.Backend(f"{react.MODEL} (local)", lambda: react.chat,
-                                       {"model": react.MODEL, "think": True, "seed": 0})}
+                                       {"model": react.MODEL, "think": True, "seed": 0}, stream=streaming.chat)}
     try:
         import anthropic_chat  # never offered in public mode: it costs the key's owner per question
         if not public and anthropic_chat.anthropic is not None and os.environ.get("ANTHROPIC_API_KEY"):

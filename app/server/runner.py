@@ -1,6 +1,7 @@
 """One conversation's agent, for the worker: react.Conversation with the hooks the page needs, and the model it asks.
 
-- The model call is wrapped, so the page hears "what it is doing" before each step.
+- The model call is wrapped, so the page hears "what it is doing" before each step. A question asked with the Debug
+  switch on, on a backend that can stream (Ollama: streaming.chat), also sends each step's thinking as it's written.
 - ProgressTools reports each tool call as it starts; the step itself comes from on_step once it finishes.
 - Replay mode (replay.py) gives each turn its recording's replies and examples; live mode (Live) asks the model
   server, as ask.py does.
@@ -8,6 +9,7 @@
 The worker runs one question at a time, so one shared ProgressTools serves every conversation.
 """
 
+import sys
 from dataclasses import dataclass
 from typing import Callable
 
@@ -41,6 +43,7 @@ class Agent:
     def __init__(self, tools, source, cards=None, backend=None):
         self.tools, self.source, self.cards, self.backend = tools, source, cards, backend
         self.emit, self.number, self.model, self.trace, self.previous = None, 0, None, None, None
+        self.debug = False
         self.start()
 
     def start(self):
@@ -62,6 +65,14 @@ class Agent:
     def chat(self, messages, **model):
         self.number += 1
         self.emit(events.thinking(self.number, self.previous))
+        stream = getattr(self.state, "stream", None) if self.debug else None
+        if stream:  # the same request, streamed, so the Debug panel shows the thinking as it's written
+            number = self.number
+            try:
+                return stream(messages, lambda text: self.emit(events.thinking_delta(number, text)), **model)
+            except (OSError, ValueError) as e:  # then unstreamed, as without Debug
+                print(f"Step {number} didn't stream ({type(e).__name__}: {e}); asking without streaming",
+                      file=sys.stderr)
         return self.model(messages, **model)
 
     def stepped(self, step):
@@ -75,8 +86,8 @@ class Agent:
     def started(self, name, arguments):
         self.emit(events.tool_started(self.number, name, arguments, self.names))
 
-    def ask(self, question, emit):
-        self.emit, self.number, self.trace, self.previous = emit, 0, None, None
+    def ask(self, question, emit, debug=False):
+        self.emit, self.number, self.trace, self.previous, self.debug = emit, 0, None, None, debug
         self.tools.listener = self.started
         try:
             self.model, about = self.source.begin(self.state, question)
@@ -173,10 +184,12 @@ class LiveState:
 @dataclass
 class Backend:
     """A model the page can pick for a conversation: its label, a maker of its chat (one per conversation, since the
-    Anthropic backend keeps each reply's thinking blocks), and the model settings the loop passes it."""
+    Anthropic backend keeps each reply's thinking blocks), the model settings the loop passes it, and the same chat
+    streamed, for the Debug panel (stream(messages, on_thinking, **model); Ollama's only: streaming.chat)."""
     label: str
     make: Callable
     model: dict
+    stream: Callable = None
 
 
 class Live:
@@ -202,7 +215,7 @@ class Live:
         self.count += 1
         header = {**self.header, "model": chosen.model["model"], "backend": key}
         state = LiveState(self.retriever, self.folder / f"{self.header['run']}-{self.count:03d}", header)
-        state.chat, state.model = chosen.make(), chosen.model
+        state.chat, state.model, state.stream = chosen.make(), chosen.model, chosen.stream
         return state
 
     def begin(self, state, question):

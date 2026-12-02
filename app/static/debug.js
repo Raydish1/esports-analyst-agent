@@ -2,7 +2,9 @@
 // agent's events arrive, not after the answer. It shows the question as the turn took it, the worked examples
 // retrieved, each step (its time and tokens, its thinking, its tool calls with their SQL and rows, any refusal),
 // every check that looked at an answer with the message it sent the model, the name corrections, and the final
-// answer. With the switch off the page is as without it. Built with textContent only (and markdown.js's render).
+// answer. A step's thinking shows as the model writes it (thinking_delta events, live mode on Ollama), and the step's
+// block replaces it when the step ends. With the switch off the page is as without it. Built with textContent only
+// (and markdown.js's render).
 
 import { callBlock } from "./how.js";
 import { render } from "./markdown.js";
@@ -97,6 +99,25 @@ export function debugPanel(question) {
   const end = el("div", "dbg-end");
   panel.append(head, steps, live, end);
   let started = Date.now();
+  let writing = null;  // the step whose thinking is coming in: { step, block, box, text }
+
+  // A piece of a step's thinking: the first opens a live block for the step, the rest add to it, following the end
+  // unless the reader has scrolled up in it
+  const thought = (event) => {
+    if (!writing || writing.step !== event.step) {
+      const block = el("section", "how-step dbg-step");
+      block.append(el("h4", null, `Step ${event.step} · thinking as it's written`));
+      const box = el("pre", "dbg-details dbg-stream");
+      const text = document.createTextNode("");
+      box.append(text);
+      block.append(box);
+      steps.append(block);
+      writing = { step: event.step, block, box, text };
+    }
+    const following = writing.box.scrollHeight - writing.box.scrollTop - writing.box.clientHeight < 24;
+    writing.text.appendData(event.text);
+    if (following) writing.box.scrollTop = writing.box.scrollHeight;
+  };
 
   let ended = false;  // an error can come from the stream and again from the page: show it once
   const apply = (event) => {
@@ -128,8 +149,16 @@ export function debugPanel(question) {
         break;
       }
       case "thinking": live.textContent = `Step ${event.step}, ${at}: the model is thinking (${event.label})`; break;
+      case "thinking_delta": thought(event); break;
       case "tool_started": live.textContent = `Step ${event.step}, ${at}: running ${event.tool} (${event.label})`; break;
-      case "step": steps.append(stepBlock(event)); live.textContent = `Step ${event.step} done at ${at}`; break;
+      case "step": {
+        const block = stepBlock(event);
+        if (writing && writing.step === event.step) writing.block.replaceWith(block);  // the live thinking, done
+        else steps.append(block);
+        writing = null;
+        live.textContent = `Step ${event.step} done at ${at}`;
+        break;
+      }
       case "answer": {
         live.remove();
         const box = el("div", "dbg-answer");
