@@ -60,7 +60,7 @@ export function tableBlock(t) {
   return block;
 }
 
-function callBlock(call) {
+export function callBlock(call) {
   const block = el("div", "call");
   const head = el("div", "call-head");
   head.append(el("code", "call-name", callText(call)));

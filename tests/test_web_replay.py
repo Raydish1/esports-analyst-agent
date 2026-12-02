@@ -128,3 +128,24 @@ class ReplayModelTest(Fixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SettledEventTest(Fixture):
+    """The Debug panel's settled event: the runner wraps the conversation's settle, so the page sees the message as
+    the turn takes it, with the agent unchanged."""
+
+    def test_a_settled_message_is_sent_and_an_unchanged_one_isnt(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import runner
+        source = SimpleNamespace(state=lambda backend: SimpleNamespace(retriever=None), model={})
+        taken = {"and 2v2?": SimpleNamespace(text="and 2v2? [continues: megd's wins]", how="cues")}
+        with patch.object(react.Conversation, "settle",
+                          lambda self, m: taken.get(m, SimpleNamespace(text=m, how="as asked"))):
+            agent = runner.Agent(react.Tools(self.path), source)
+            sent = []
+            agent.emit = sent.append
+            agent.conversation.settle("megd wins")
+            out = agent.conversation.settle("and 2v2?")
+        self.assertEqual(out.text, "and 2v2? [continues: megd's wins]")
+        self.assertEqual([(e["type"], e["question"], e["how"]) for e in sent], [("settled", "and 2v2?", "cues")])

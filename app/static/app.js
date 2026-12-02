@@ -3,6 +3,7 @@
 // textContent (or markdown.js and the card renderers, which use it too).
 
 import { renderCards } from "./cards.js";
+import { debugOn, debugPanel, debugSwitch } from "./debug.js";
 import { startHero } from "./hero.js";
 import { how, tableBlock } from "./how.js";
 import { jagify } from "./jag.js";
@@ -174,6 +175,11 @@ function resultCard(question, turn) {
 
 // One event of a question's stream, from the server or from the demo's recording.
 function apply(event, turn, bubble) {
+  if (turn.debug) {
+    const pinned = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 80;
+    turn.debug.apply(event);
+    if (pinned) messages.scrollTop = messages.scrollHeight;  // follow the panel as it grows, unless scrolled up
+  }
   switch (event.type) {
     case "queued":
       bubble.progress(event.ahead > 0 ? `Waiting: ${event.ahead} question${event.ahead === 1 ? "" : "s"} ahead` : "Next in line");
@@ -270,8 +276,12 @@ async function ask(question) {
   setBusy(true);
   document.body.classList.add("chatting");  // the title folds away and the chat fills the column
   addMsg("user", document.createTextNode(question));
+  const turn = { steps: [], examples: [], figures: [], answer: null, error: null, table: null, debug: null };
+  if (debugOn()) {  // the Debug switch: a panel that fills in as the events arrive (debug.js)
+    turn.debug = debugPanel(question);
+    messages.append(turn.debug.node);
+  }
   const bubble = typingBubble();
-  const turn = { steps: [], examples: [], figures: [], answer: null, error: null, table: null };
   if (state.demo) {
     await playDemo(question, turn, bubble);
     bubble.remove();
@@ -296,6 +306,7 @@ async function ask(question) {
   }
   bubble.remove();
   if (!turn.answer && !turn.error) turn.error = "No answer came back.";
+  if (turn.error && turn.debug) turn.debug.apply({ type: "error", message: turn.error });
   reply(question, turn);
   setBusy(false);
   box.focus();
@@ -314,6 +325,7 @@ form.addEventListener("submit", (e) => {
 async function restart() {
   if (state.busy) return;
   messages.querySelectorAll(".msg").forEach((m, i) => { if (i > 0) m.remove(); });  // keep the greeting
+  messages.querySelectorAll(".debug-panel").forEach((m) => m.remove());
   right.querySelectorAll(".shadow-dark").forEach((r) => r.remove());
   state.results = 0;
   state.demoAsked = [];
@@ -358,6 +370,7 @@ async function init() {
   const where = () => { $("where").textContent = narrow.matches ? "below" : "on the right"; };
   where();
   narrow.addEventListener("change", where);
+  debugSwitch(document.querySelector(".site-header .bar"));
   jagify();
   startHero($("particles"), $("heroName"), $("hero"));
   try {
