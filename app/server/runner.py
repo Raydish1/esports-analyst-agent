@@ -50,6 +50,14 @@ class Agent:
         self.conversation = react.Conversation(self.tools, ask=self.chat, log=lambda *_: None, on_step=self.stepped,
                                                retriever=self.state.retriever, on_examples=self.examples,
                                                **(getattr(self.state, "model", None) or self.source.model))
+        settle = self.conversation.settle  # wrapped on this instance, so the page sees the settled text (Debug)
+
+        def settled(message):
+            out = settle(message)
+            if out.text != message and self.emit:
+                self.emit(events.settled(message, out.text, out.how))
+            return out
+        self.conversation.settle = settled
 
     def chat(self, messages, **model):
         self.number += 1

@@ -131,6 +131,43 @@ class StepTest(unittest.TestCase):
         self.assertEqual(out["calls"][0]["result"]["status"], "not returned")
         self.assertEqual(out["checks"], [{"check": "Answer check", "action": "sent back", "message": "Check it."}])
 
+    def test_debug_gets_the_full_thinking_tokens_and_every_check(self):
+        thinking = "First a long thought. " * 40 + "Then answer."
+        raw = {"step": 4, "thinking": thinking, "prompt_tokens": 900, "output_tokens": 120, "tool_calls": [],
+               "number_check": {"numbers": ["14"], "action": "sent back", "message": "It states '14'."},
+               "failed_calls_check": {"action": "sent back", "message": "Every call failed."},
+               "meta_reply": {"action": "kept the answer sent back"}}
+        out = events.step(raw)
+        self.assertEqual(out["thinking"], thinking)
+        self.assertTrue(out["thought"].startswith("... "))
+        self.assertEqual(out["tokens"], {"prompt": 900, "output": 120})
+        self.assertEqual([(c["check"], c["action"], c["message"]) for c in out["all_checks"]],
+                         [("Number check", "sent back", "It states '14'."),
+                          ("Failed-calls check", "sent back", "Every call failed."),
+                          ("Reply about the answer", "kept the answer sent back", None)])
+        self.assertEqual(out["all_checks"][0]["details"], {"numbers": ["14"]})
+        self.assertEqual(out["checks"], [{"check": "Reply about the answer", "action": "kept the answer sent back",
+                                          "message": None}])  # "How I got this" keeps its four checks
+
+    def test_debug_gets_each_refusal(self):
+        raw = {"step": 2, "tool_calls": [
+            call("run_sql", {"query": "SELECT 1 WHERE a AND b OR c"}, {"error": "AND binds tighter"}, and_or=["WHERE"]),
+            call("player_results", {"player_id": 1}, {"error": "the question asks for 2v2"}, scope=["in 2v2"]),
+            call("resolve_player", {"name": "boomie"}, BOOMIE)]}
+        calls = events.step(raw)["calls"]
+        self.assertEqual([c["refusal"] and (c["refusal"]["kind"], c["refusal"]["detail"]) for c in calls],
+                         [("and_or", ["WHERE"]), ("scope", ["in 2v2"]), None])
+        self.assertFalse(calls[0]["refused"])  # "How I got this" marks only the player check's refusals
+
+    def test_the_thinking_is_redacted(self):
+        with patch.dict(os.environ, {"OLLAMA_BASE_URL": "http://10.0.0.5:11434"}):
+            out = events.step({"step": 1, "thinking": "the server at 10.0.0.5:11434 is slow", "tool_calls": []})
+        self.assertNotIn("10.0.0.5", out["thinking"])
+
+    def test_a_settled_follow_up(self):
+        out = events.settled("and 2v2?", "and 2v2? [Note: continues 'raydish wins']", "cues")
+        self.assertEqual((out["type"], out["question"], out["how"]), ("settled", "and 2v2?", "cues"))
+
     def test_a_player_lookup_shows_its_candidates(self):
         out = events.step({"step": 1, "tool_calls": [call("resolve_player", {"name": "boomie"}, BOOMIE)]})
         result = out["calls"][0]["result"]

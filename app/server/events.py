@@ -1,7 +1,7 @@
 """The events the page gets while the agent answers, built from the agent's own step and trace dicts
 (react.Conversation): nothing here calls the model or the database, so it's tested on saved traces alone.
 
-An event is a dict with a "type" (queued, started, examples, thinking, tool_started, step, answer, error, done) and its
+An event is a dict with a "type" (queued, started, settled, examples, thinking, tool_started, step, answer, error, done) and its
 data. Every text that leaves the server goes through redact, which takes the model server's address out of it.
 """
 
@@ -240,7 +240,27 @@ def shown_call(call):
             observation = {"error": call["observation"]}
     sql = [arguments["query"]] if name == "run_sql" and isinstance(arguments.get("query"), str) else list(call.get("ran") or [])
     return {"tool": name, "arguments": arguments, "sql": sql, "seconds": call.get("seconds"),
-            "refused": bool(call.get("unreturned_players")), "result": shown_result(name, observation)}
+            "refused": bool(call.get("unreturned_players")), "result": shown_result(name, observation),
+            "refusal": refusal(call)}
+
+
+# The loop refuses a call before it runs (react.Conversation.turn) and records why under one of these keys, the
+# refusal's error going to the model as the call's observation. For the Debug panel.
+REFUSALS = {
+    "unreturned_players": "Player check: a player_id no tool returned",
+    "unnamed_players": "Named-player check: a player the question doesn't name",
+    "name_filters": "Name filter: a query looking a player up by name",
+    "and_or": "AND/OR check: AND and OR mixed without parentheses",
+    "scope": "Scope check: the call leaves out what the question asks for",
+}
+
+
+def refusal(call):
+    """Why the loop refused a call before it ran, or None: {"kind", "check", "detail"}."""
+    for key, label in REFUSALS.items():
+        if call.get(key):
+            return {"kind": key, "check": label, "detail": call[key]}
+    return None
 
 
 CHECKS = {
@@ -251,22 +271,58 @@ CHECKS = {
 }
 
 
+# Every check's name, for the Debug panel; a check not listed here is named from its key ("failed_calls_check" is
+# "Failed calls check").
+CHECK_NAMES = {**CHECKS, "number_check": "Number check", "claim_check": "Claim check", "pairing_check": "Pairing check",
+               "event_check": "Event check", "failed_calls_check": "Failed-calls check", "meta_reply": "Reply about the answer"}
+
+
+def check_name(key):
+    return CHECK_NAMES.get(key) or key.replace("_", " ").capitalize()
+
+
+def every_check(raw):
+    """Every check that looked at a step's answer, in the step's order: its name, action and the message it sent the
+    model, and what else it recorded (the numbers, claims or names it found) as details. For the Debug panel."""
+    found = []
+    for key, value in raw.items():
+        if not (key.endswith("_check") or key == "meta_reply") or not value:
+            continue
+        value = value if isinstance(value, dict) else {"action": str(value)}
+        details = {k: v for k, v in value.items() if k not in ("action", "message")}
+        found.append({"key": key, "check": check_name(key), "action": value.get("action"),
+                      "message": value.get("message"), "details": details or None})
+    return found
+
+
 def step(raw):
-    """A finished step (react.Conversation's on_step) as the page shows it in "How I got this"."""
+    """A finished step (react.Conversation's on_step) as the page shows it in "How I got this", and, for the Debug
+    panel, its full thinking, its tokens and every check (every_check)."""
     checks = [{"check": label, "action": raw[key].get("action"), "message": raw[key].get("message")}
               for key, label in CHECKS.items() if raw.get(key)]
     if raw.get("meta_reply"):
         checks.append({"check": "Reply about the answer", "action": raw["meta_reply"].get("action"), "message": None})
     return redact({"type": "step", "step": raw.get("step"), "seconds": raw.get("seconds"),
                    "thought": short_thought(raw.get("thinking")), "calls": [shown_call(c) for c in raw.get("tool_calls", [])],
-                   "checks": checks, "name_swaps": raw.get("name_swaps", []), "suggested": bool(raw.get("suggestions"))})
+                   "checks": checks, "name_swaps": raw.get("name_swaps", []), "suggested": bool(raw.get("suggestions")),
+                   "thinking": raw.get("thinking") or "", "tokens": {"prompt": raw.get("prompt_tokens"),
+                                                                     "output": raw.get("output_tokens")},
+                   "all_checks": every_check(raw)})
+
+
+def settled(message, text, how):
+    """The message as the turn takes it (react.Conversation.settle), when that differs from what the user wrote: a
+    follow-up with its note, or a choice from suggestions written out. For the Debug panel."""
+    return redact({"type": "settled", "question": message, "text": text, "how": how})
 
 
 def examples(found):
     if not found:
         return {"type": "examples", "examples": []}
-    return {"type": "examples", "examples": [{"id": e.get("id"), "shape": e.get("shape"), "question": e.get("question")}
-                                             for e in found.get("examples", [])]}
+    return {"type": "examples", "examples": [{"id": e.get("id"), "shape": e.get("shape"), "question": e.get("question"),
+                                              "similarity": e.get("similarity")}
+                                             for e in found.get("examples", [])],
+            **({"skipped": found["skipped"]} if found.get("skipped") else {})}
 
 
 def listed(items):
