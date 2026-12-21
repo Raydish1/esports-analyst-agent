@@ -6,6 +6,9 @@ for the report: one seed, 10 questions.
     py -3.14 eval/compare_providers.py run [--providers gemini anthropic ollama] [--run NAME] [--examples on|off]
     py -3.14 eval/compare_providers.py report RUN
 
+A provider can also be one Gemini model by its id, gemini:<model> (gemini:gemini-3.1-flash-lite), to compare the
+models of the web app's free pool.
+
 run asks each available provider (a key not set, or the Ollama server not answering, skips it, and says so), one
 conversation per question, and appends each trace to data/experiments/<RUN>/<provider>.jsonl in the harness's format,
 so a rerun resumes. report writes eval/results/<RUN>-providers.md: per provider, how many answered and passed the
@@ -151,12 +154,21 @@ def report(run_id):
     return text
 
 
+def provider_name(text):
+    try:
+        providers.get(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+    return text
+
+
 def main(argv=None):
     sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     go = commands.add_parser("run", help="ask the 10 questions of each provider")
-    go.add_argument("--providers", nargs="+", choices=providers.NAMES, default=list(providers.NAMES))
+    go.add_argument("--providers", nargs="+", type=provider_name, default=list(providers.NAMES),
+                    help=f"{', '.join(providers.NAMES)}, or gemini:<model>")
     go.add_argument("--run", help="the run's name (default: <UTC time>-providers); an existing run resumes")
     go.add_argument("--examples", choices=["on", "off"], default="on")
     show = commands.add_parser("report", help="write the side-by-side page for a run")

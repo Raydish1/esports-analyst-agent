@@ -42,12 +42,14 @@ def default_name():
 
 
 def get(name=None, seed=0):
-    """The provider by name (default: LLM_PROVIDER, else gemini)."""
+    """The provider by name (default: LLM_PROVIDER, else gemini). "gemini:<model>" is one Gemini model by its id, for
+    the evaluation scripts, and is named by the model (so are its traces' files)."""
     name = (name or default_name()).lower()
-    if name == "gemini":
+    if name == "gemini" or name.startswith("gemini:"):
         import gemini_chat
-        return Provider("gemini", f"{gemini_chat.MODEL} (free)", {"model": gemini_chat.MODEL, "think": True, "seed": seed},
-                        gemini_chat.GeminiChat, needs=("GEMINI_API_KEY",))
+        model = name.partition(":")[2] or gemini_chat.MODEL
+        return Provider("gemini" if name == "gemini" else model, f"{model} (free)",
+                        {"model": model, "think": True, "seed": seed}, gemini_chat.GeminiChat, needs=("GEMINI_API_KEY",))
     if name == "anthropic":
         import anthropic_chat
         return Provider("anthropic", f"{anthropic_chat.MODEL} (API, paid)",

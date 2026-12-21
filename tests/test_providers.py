@@ -28,6 +28,13 @@ class ProviderTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 providers.get()
 
+    def test_one_gemini_model_by_its_id(self):
+        pinned = providers.get("gemini:gemini-3.1-flash-lite")
+        self.assertEqual((pinned.name, pinned.model["model"]), ("gemini-3.1-flash-lite", "gemini-3.1-flash-lite"))
+        self.assertEqual(pinned.needs, ("GEMINI_API_KEY",))
+        with self.assertRaises(ValueError):
+            providers.get("mistral")
+
     def test_what_each_needs(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "", "ANTHROPIC_API_KEY": "x"}):
             self.assertEqual(providers.get("gemini").missing(), ["GEMINI_API_KEY"])
