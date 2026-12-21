@@ -26,6 +26,7 @@ import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
+import providers  # noqa: E402
 import react
 from platform_clients import load_env  # in ingest/, which react puts on the path
 
@@ -184,22 +185,27 @@ def main(argv=None, read=input, out=print):
     parser.add_argument("--seed", type=int, default=0, help="the sampling seed (default: 0, as react.py's)")
     parser.add_argument("--examples", choices=["on", "off"], default="on", help="retrieve worked examples for each"
                                                                                 " question (default: on; needs chromadb)")
+    parser.add_argument("--provider", choices=providers.NAMES, default=None,
+                        help="the model: gemini (free, the default), anthropic (paid) or ollama (qwen3:30b on your GPU);"
+                             " LLM_PROVIDER sets the default")
     args = parser.parse_args(argv)
     load_env()
+    provider = providers.get(args.provider, seed=args.seed)
+    if provider.missing():
+        sys.exit(f"{', '.join(provider.missing())} isn't set: add it to .env (see .env.example).")
     start = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     try:
-        header = react.run_header(start, seeds=[args.seed], title=f"Agent session {start}",
-                                  examples=react.examples_header(args.examples == "on"))
+        header = providers.header(start, provider, f"Agent session {start}", args.examples == "on", seed=args.seed)
     except KeyError:
         sys.exit("OLLAMA_BASE_URL isn't set: add it to .env (see .env.example).")
     except (urllib.error.URLError, TimeoutError) as e:
         sys.exit(f"The Ollama server at {os.environ['OLLAMA_BASE_URL']} isn't reachable: {e}")
-    out("Loading the players' names...")
-    retriever = react.retriever_or_exit(args.examples == "on", parser.error)
+    out(f"{provider.label}. Loading the players' names...")
+    retriever = providers.retriever(args.examples == "on", parser.error)
     show = (lambda step: [out(line) for line in step_lines(step)]) if args.trace else None
     retrieved = (lambda found: [out(line) for line in example_lines(found)]) if args.trace else None
     conversation = react.Conversation(react.Tools(), log=lambda *_: None, on_step=show, retriever=retriever,
-                                      on_examples=retrieved, model=react.MODEL, think=True, seed=args.seed)
+                                      on_examples=retrieved, ask=provider.make(), **provider.model)
     session = Session(conversation, SESSIONS / start, header)
     if args.question:
         report(session.ask(" ".join(args.question)), out)

@@ -1,0 +1,151 @@
+import io
+import json
+import sys
+import unittest
+import urllib.error
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "agent"))
+import gemini_chat  # noqa: E402
+
+TOOLS = [{"type": "function", "function": {"name": "resolve_player", "description": "Find a player.",
+                                           "parameters": {"type": "object", "properties": {"name": {"type": "string"}}}}}]
+
+
+def api_reply(*parts, reason="STOP", usage=None):
+    return {"candidates": [{"content": {"role": "model", "parts": list(parts)}, "finishReason": reason}],
+            "usageMetadata": usage or {"promptTokenCount": 100, "candidatesTokenCount": 10, "thoughtsTokenCount": 5}}
+
+
+class Poster:
+    def __init__(self, *replies):
+        self.replies, self.bodies = list(replies), []
+
+    def __call__(self, path, body, key, sleep=None):
+        self.bodies.append((path, json.loads(json.dumps(body))))
+        return self.replies.pop(0)
+
+
+class ConversionTest(unittest.TestCase):
+    def test_a_call_and_its_signature_go_back_unchanged(self):
+        call = {"functionCall": {"name": "resolve_player", "args": {"name": "boomie"}, "id": "c1"},
+                "thoughtSignature": "SIG"}
+        poster = Poster(api_reply({"text": "Thinking it over", "thought": True}, call), api_reply({"text": "Boomie."}))
+        chat = gemini_chat.GeminiChat(key="k", poster=poster)
+        history = [{"role": "system", "content": "Be right."}, {"role": "user", "content": "who is boomie?"}]
+        out = chat(history, model="m", tools=TOOLS)
+        self.assertEqual(out["message"]["tool_calls"],
+                         [{"id": "c1", "function": {"name": "resolve_player", "arguments": {"name": "boomie"}}}])
+        self.assertEqual((out["message"]["thinking"], out["message"]["content"], out["eval_count"]),
+                         ("Thinking it over", "", 15))
+        history += [{"role": "assistant", "content": "", "tool_calls": out["message"]["tool_calls"]},
+                    {"role": "tool", "tool_name": "resolve_player", "content": '{"player_id": 1}'},
+                    {"role": "user", "content": "a note"}]
+        chat(history, model="m", tools=TOOLS)
+        path, body = poster.bodies[1]
+        self.assertEqual(path, "models/m:generateContent")
+        self.assertEqual(body["systemInstruction"], {"parts": [{"text": "Be right."}]})
+        model_turn, results = body["contents"][1], body["contents"][2]
+        self.assertEqual(model_turn["parts"][-1]["thoughtSignature"], "SIG")
+        self.assertEqual(results["parts"], [
+            {"functionResponse": {"name": "resolve_player", "id": "c1", "response": {"player_id": 1}}},
+            {"text": "a note"}])
+        self.assertEqual(body["tools"][0]["functionDeclarations"][0]["parametersJsonSchema"]["type"], "object")
+
+    def test_a_call_the_loop_made_gets_an_id_and_the_skip_signature(self):
+        history = [{"role": "user", "content": "q"},
+                   {"role": "assistant", "content": "", "tool_calls": [
+                       {"function": {"name": "resolve_player", "arguments": '{"name": "x"}'}}]},
+                   {"role": "tool", "tool_name": "resolve_player", "content": "not json"}]
+        _, contents = gemini_chat.contents(history, {})
+        call = contents[1]["parts"][0]
+        self.assertEqual((call["functionCall"]["id"], call["functionCall"]["args"], call["thoughtSignature"]),
+                         ("loop_1_0", {"name": "x"}, gemini_chat.SKIP_SIGNATURE))
+        self.assertEqual(contents[2]["parts"][0]["functionResponse"]["response"], {"output": "not json"})
+
+    def test_an_answer_sent_back_keeps_its_parts(self):
+        answer = {"text": "Boomie has 12.", "thoughtSignature": "S2"}
+        poster = Poster(api_reply(answer), api_reply({"text": "Fixed."}))
+        chat = gemini_chat.GeminiChat(key="k", poster=poster)
+        out = chat([{"role": "user", "content": "q"}], model="m")
+        chat([{"role": "user", "content": "q"}, {"role": "assistant", "content": out["message"]["content"]},
+              {"role": "user", "content": "check it"}], model="m")
+        self.assertEqual(poster.bodies[1][1]["contents"][1]["parts"], [answer])
+        self.assertNotIn("tools", poster.bodies[1][1])
+
+    def test_finish_reasons(self):
+        self.assertEqual(gemini_chat.reply(api_reply({"text": "x"}, reason="MAX_TOKENS"))[0]["done_reason"], "length")
+        self.assertEqual(gemini_chat.reply(api_reply(reason="SAFETY"))[0]["done_reason"], "refusal")
+        self.assertEqual(gemini_chat.reply({"promptFeedback": {"blockReason": "OTHER"}})[0]["done_reason"], "refusal")
+
+    def test_thinking_level_and_seed(self):
+        body = gemini_chat.GeminiChat(key="k", thinking_level="low").request([{"role": "user", "content": "q"}],
+                                                                            True, 3, TOOLS)
+        self.assertEqual(body["generationConfig"]["seed"], 3)
+        self.assertEqual(body["generationConfig"]["thinkingConfig"], {"includeThoughts": True, "thinkingLevel": "low"})
+
+
+def http_error(code, body):
+    return urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(json.dumps(body).encode()))
+
+
+class Opened:
+    def __init__(self, data):
+        self.data = data
+
+    def __enter__(self):
+        return io.BytesIO(json.dumps(self.data).encode())
+
+    def __exit__(self, *a):
+        return False
+
+
+class ErrorsTest(unittest.TestCase):
+    LIMIT = {"error": {"code": 429, "message": "Quota exceeded for requests per minute.",
+                       "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "7s"}]}}
+
+    def test_a_short_429_is_retried_once_then_raised_as_rate_limited(self):
+        waits = []
+        with patch("urllib.request.urlopen", side_effect=[http_error(429, self.LIMIT), http_error(429, self.LIMIT)]):
+            with self.assertRaises(gemini_chat.RateLimited) as caught:
+                gemini_chat.post("p", {}, "k", sleep=waits.append)
+        self.assertEqual(waits, [7.5])
+        self.assertTrue(str(caught.exception.reason).startswith(gemini_chat.RATE_LIMITED))
+        self.assertIsInstance(caught.exception, urllib.error.URLError)  # so the loop records it as a request error
+
+    def test_a_long_429_is_raised_at_once(self):
+        daily = {"error": {"message": "per day", "details": [{"retryDelay": "3600s"}]}}
+        with patch("urllib.request.urlopen", side_effect=[http_error(429, daily)]):
+            with self.assertRaises(gemini_chat.RateLimited) as caught:
+                gemini_chat.post("p", {}, "k", sleep=lambda s: self.fail("waited"))
+        self.assertEqual(caught.exception.retry_after, 3600)
+
+    def test_a_5xx_is_retried(self):
+        waits = []
+        with patch("urllib.request.urlopen", side_effect=[http_error(503, {"error": {"message": "overloaded"}}),
+                                                          Opened({"ok": 1})]):
+            self.assertEqual(gemini_chat.post("p", {}, "k", sleep=waits.append), {"ok": 1})
+        self.assertEqual(waits, [gemini_chat.BACKOFF[0]])
+
+    def test_a_400_is_a_url_error_with_its_message(self):
+        with patch("urllib.request.urlopen", side_effect=[http_error(400, {"error": {"message": "bad schema"}})]):
+            with self.assertRaises(urllib.error.URLError) as caught:
+                gemini_chat.post("p", {}, "k", sleep=lambda s: None)
+        self.assertIn("bad schema", str(caught.exception))
+
+
+class EmbedTest(unittest.TestCase):
+    def test_batches_of_100(self):
+        seen = []
+
+        def poster(path, body, key):
+            seen.append(len(body["requests"]))
+            return {"embeddings": [{"values": [1.0, 0.0]} for _ in body["requests"]]}
+        self.assertEqual(len(gemini_chat.embed(["q"] * 150, key="k", poster=poster)), 150)
+        self.assertEqual(seen, [100, 50])
+
+
+if __name__ == "__main__":
+    unittest.main()

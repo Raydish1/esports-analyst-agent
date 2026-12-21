@@ -240,6 +240,47 @@ class Retriever:
         return {"threshold": threshold, "candidates": len(above), "examples": picked}
 
 
+class MemoryRetriever:
+    """The same retrieval without Chroma or Ollama (2026-12-21), for the hosted server: the examples' questions
+    embedded by any embed function (gemini_chat.embed) and held in memory, the best CANDIDATES by cosine similarity,
+    then MMR, as Retriever does. The bank is small (36 examples), so a full scan is instant. The vectors are kept in a
+    JSON file named for the fingerprint and the embedding (cache), so a restart doesn't embed the bank again.
+    threshold: the similarity an example needs, which depends on the embedding (GEMINI_THRESHOLD for Gemini's)."""
+
+    def __init__(self, embed, name, threshold, examples=None, cache=None, prefix=""):
+        self.examples = {e["id"]: e for e in examples or load()}
+        self.embed, self.prefix, self.threshold = embed, prefix, threshold
+        stamp = hashlib.sha256(json.dumps([name, fingerprint(self.examples.values(), prefix)]).encode()).hexdigest()[:16]
+        stored = None
+        if cache is not None:
+            cache = Path(cache) / f"memory-{stamp}.json"
+            try:
+                stored = json.loads(cache.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                stored = None
+        if not stored or set(stored) != set(self.examples):
+            ids = list(self.examples)
+            stored = dict(zip(ids, self.embed([prefix + self.examples[i]["question"] for i in ids])))
+            if cache is not None:
+                try:
+                    cache.parent.mkdir(parents=True, exist_ok=True)
+                    cache.write_text(json.dumps(stored), encoding="utf-8")
+                except OSError:
+                    pass  # a read-only disk: embedded again on the next start
+        self.vectors = stored
+
+    def retrieve(self, question, k=K, threshold=None):
+        """As Retriever.retrieve."""
+        threshold = self.threshold if threshold is None else threshold
+        vector = self.embed([self.prefix + question])[0]
+        ranked = sorted(((i, cosine(vector, v), v) for i, v in self.vectors.items()), key=lambda c: -c[1])
+        above = [c for c in ranked[:CANDIDATES] if c[1] >= threshold]
+        picked = [{**{f: self.examples[i][f] for f in ("id", "shape", "question", "sql", "note", "call", "call_note")
+                      if f in self.examples[i]},
+                   "similarity": round(similarity, 3), "mmr": round(score, 3)} for i, similarity, score in mmr(above, k)]
+        return {"threshold": threshold, "candidates": len(above), "examples": picked}
+
+
 def measure(retriever, questions, shapes, threshold=THRESHOLD):
     """Retrieval alone, per question: the examples it retrieves (id, shape, similarity), the shapes that would help
     (shapes, by question id), whether one of them is in the top K (hit) and first (first). hit and first are None for

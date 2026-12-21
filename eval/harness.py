@@ -391,6 +391,10 @@ def run(questions, seeds, examples_on, run_id=None, log=print, model=None, templ
         import anthropic_chat
         chat = anthropic_chat.AnthropicChat()
         model = model or anthropic_chat.MODEL
+    elif backend == "gemini":  # the Gemini API (agent/gemini_chat.py), GEMINI_API_KEY from .env
+        import gemini_chat
+        chat = gemini_chat.GeminiChat()
+        model = model or gemini_chat.MODEL
     else:
         chat, model = react.chat, model or react.MODEL
     retriever = react.retriever_or_exit(examples_on, lambda message: sys.exit(message))
@@ -800,7 +804,7 @@ def main():
     go.add_argument("--run", help="a run id to resume")
     go.add_argument("--model", help="the model to run (default: the agent's, react.MODEL, or on the Anthropic backend"
                                     " claude-sonnet-5-5)")
-    go.add_argument("--backend", choices=["ollama", "anthropic"], default="ollama",
+    go.add_argument("--backend", choices=["ollama", "anthropic", "gemini"], default="ollama",
                     help="anthropic: the Messages API, with ANTHROPIC_API_KEY from .env (agent/anthropic_chat.py)")
     go.add_argument("--pipeline", choices=["single", "three-agent"], default="single",
                     help="three-agent: Checkpoint 5's analyst, reporter and verifier (agent/pipeline.py), on Ollama;"
