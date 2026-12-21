@@ -312,7 +312,7 @@ def step(raw):
                    "checks": checks, "name_swaps": raw.get("name_swaps", []), "suggested": bool(raw.get("suggestions")),
                    "thinking": raw.get("thinking") or "", "tokens": {"prompt": raw.get("prompt_tokens"),
                                                                      "output": raw.get("output_tokens")},
-                   "all_checks": every_check(raw)})
+                   "model": raw.get("model"), "all_checks": every_check(raw)})  # model: the pool's pick (pool.py)
 
 
 def settled(message, text, how):

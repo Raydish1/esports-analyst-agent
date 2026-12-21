@@ -62,7 +62,8 @@ function checkBox(check) {
 
 function stepBlock(step) {
   const block = el("section", "how-step dbg-step");
-  block.append(el("h4", null, `Step ${step.step}` + (step.seconds ? ` · ${step.seconds} s` : "") + tokens(step.tokens)));
+  block.append(el("h4", null, `Step ${step.step}` + (step.seconds ? ` · ${step.seconds} s` : "") + tokens(step.tokens)
+    + (step.model ? ` · ${step.model}` : "")));
   if (step.thought) block.append(el("p", "thought", step.thought));
   if (step.thinking && step.thinking.length > (step.thought || "").length) {
     const full = el("details", "dbg-thinking");

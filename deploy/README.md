@@ -37,16 +37,25 @@ data. After a code change, `fly deploy` alone.
 
 `fly status`, `fly logs`, and `https://brawlhalla-cortex.fly.dev/healthz` (`{"ok": true}` once it's serving).
 
-## Gemini (the live page's model)
+## Gemini (the live page's models)
 
 - The key: `fly secrets set GEMINI_API_KEY=...` (from https://aistudio.google.com; the free tier). Setting it restarts the
   machine in live mode; `fly secrets unset GEMINI_API_KEY` goes back to the MCP server and the recorded demo.
-- Limits, all in `app/server/main.py`: 30 questions a visitor an hour (by Fly's `Fly-Client-IP`), and 250 a day for all
-  visitors together (`DAILY_QUESTIONS`, a Fly secret or env to change it; 0 for no cap). A question asked again reuses
-  the model's replies (gemini_chat.ReplyCache) and costs no request. When Google's limit is hit anyway, the page says
-  Cortex is busy and to try again in a minute.
+- The models: a pool of Google's free models (`agent/pool.py`), gemini-3.5-flash-lite and gemini-3.1-flash-lite. Google
+  limits each separately: 15 requests a minute, 250K input tokens a minute and 500 requests a day, the day ending at
+  midnight Pacific. The pool uses 12 a minute, 225K and 480 a day of each, and saves each model's count for the day
+  on the volume (`/data/pool/usage.json`), so a restart doesn't forget it. A question goes to the model with the most
+  room and stays there; if that model's minute or day runs out, or Google refuses it, the question moves to the other.
+  `MODEL_POOL` (model ids, comma-separated) picks which models are on.
+- Questions at once: 4 (`WORKERS`). The question at the head of the line starts when a worker is free and a model has
+  room for it; until then the page says it's waiting for a free model, for up to 70 s, then that Cortex is busy. When
+  every model's day is used, the page says today's free answers are used and when they start again.
+- On the free tier that's about 8 questions a minute and 330 a day for the whole site (2.8 requests a question,
+  measured: `eval/results/20261221-burst-simulation.md` simulates visitors asking at once).
+- Each visitor: at most 30 questions an hour (by Fly's `Fly-Client-IP`); one the queue turns away doesn't count. A
+  question asked again reuses the models' replies (gemini_chat.ReplyCache) and costs no request.
 - The free tier lets Google use what it's sent to improve its products: the page says so under the chat.
-- Other settings, as env: `GEMINI_MODEL` (default gemini-3.5-flash-lite), `GEMINI_THINKING_LEVEL` (the model's default
-  when unset), `GEMINI_THRESHOLD` (retrieval, 0.82).
+- Other settings, as env: `GEMINI_THINKING_LEVEL` (the model's default when unset), `GEMINI_THRESHOLD` (retrieval,
+  0.82). `GEMINI_MODEL` sets only the evaluation scripts' single model.
 - Transcripts of the live page's questions go to the volume, `/data/experiments/web/`.
 

@@ -123,10 +123,10 @@ body.chatting .chat-wrap { margin-top: 0; }
 .send:hover { filter: brightness(1.06); }
 .send[aria-disabled="true"] { opacity: .55; cursor: default; filter: none; }
 .chat-foot { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; }
-.model-pick { display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 12.5px; font-weight: 800; letter-spacing: .03em; }
+.model-pick { display: flex; align-items: center; gap: 8px; margin-right: auto; min-width: 0; font-size: 12.5px; font-weight: 800; letter-spacing: .03em; }
 .model-note { margin: 8px 2px 0; font-size: 11.5px; line-height: 1.4; color: var(--muted-2); }
 .model-pick select option:disabled { color: #9aa5a7; }
-.model-pick select { font: inherit; font-weight: 700; padding: 6px 8px; border: 2px solid var(--ink-2); background: #fff; color: var(--ink-2); cursor: pointer; }
+.model-pick select { font: inherit; font-weight: 700; padding: 6px 8px; border: 2px solid var(--ink-2); background: #fff; color: var(--ink-2); cursor: pointer; min-width: 0; max-width: 100%; text-overflow: ellipsis; }  /* a grayed-out option's long label would widen it past the card */
 .chat-foot button { all: unset; cursor: pointer; font-size: 12.5px; font-weight: 800; color: #fff; background: var(--ink-2); padding: 7px 12px; letter-spacing: .03em; }
 
 /* ---------- hero ---------- */
