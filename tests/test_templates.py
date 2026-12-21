@@ -1,4 +1,5 @@
 import json
+import re
 import sqlite3
 import sys
 import tempfile
@@ -12,7 +13,7 @@ sys.path.insert(0, str(ROOT / "tests"))  # for the other tests' fixtures, howeve
 import react  # noqa: E402
 import templates  # noqa: E402
 from test_agent import Scripted, reply  # noqa: E402
-from test_views import A, A2, B, C, D, E, F, populate  # noqa: E402
+from test_views import A, A2, B, C, D, E, F, build, populate  # noqa: E402
 
 
 class Fixture(unittest.TestCase):
@@ -379,6 +380,125 @@ class PlayerSetsTest(Fixture):
         self.assertEqual([r[2:5] for r in self.rows(lost, "A's sets lost")], [["C", C, "lost"]])
         self.assertIn("Each set is from A's side", lost["notes"][-1])
         self.assertIn("result is 'won' or 'lost'", self.call("player_sets", player_id=A, result="draws")["error"])
+
+
+class LosersRunsTest(Fixture):
+    """Three bracketed events. Bracket Open (1v1): E loses its first set in the pool, wins 2 losers' sets there and 2
+    more in the top bracket, wins the grand final 3-1 and loses the reset 2-3. Bracket Duos (2v2): C and D win the
+    losers' final and lose the grand final. Bracket Cup (1v1): F wins the losers' final and both grand final sets."""
+
+    BRACKETS = [  # (ID, event, side 1, side 2, score 1, score 2, start, group, side, round, round name)
+        ("bx-w1", "bx", [A], [E], 2, 0, 1001, "p1", "winners", 1, "Winners Round 1"),
+        ("bx-w2", "bx", [B], [D], 2, 1, 1002, "p1", "winners", 1, "Winners Round 1"),
+        ("bx-l1", "bx", [E], [F], 2, 0, 1003, "p1", "losers", 1, "Losers Round 1"),
+        ("bx-l2", "bx", [E], [D], 2, 1, 1004, "p1", "losers", 2, "Losers Round 2"),
+        ("bx-wf", "bx", [A], [B], 3, 0, 2001, "t1", "winners", 1, "Winners Final"),
+        ("bx-l3", "bx", [E], [C], 3, 1, 2002, "t1", "losers", 1, "Losers Semi-Final"),
+        ("bx-lf", "bx", [E], [B], 3, 2, 2003, "t1", "losers", 2, "Losers Final"),
+        ("bx-g1", "bx", [E], [A], 3, 1, 2004, "t1", "grand", 1, "Grand Final"),
+        ("bx-g2", "bx", [A], [E], 3, 2, 2005, "t1", "grand", 2, "Grand Final Reset"),
+        ("bx2-wf", "bx2", [A, B], [C, D], 3, 1, 3001, "q1", "winners", 1, "Winners Final"),
+        ("bx2-lf", "bx2", [C, D], [E, F], 3, 0, 3002, "q1", "losers", 1, "Losers Final"),
+        ("bx2-g1", "bx2", [A, B], [C, D], 3, 2, 3003, "q1", "grand", 1, "Grand Final"),
+        ("bx3-wf", "bx3", [C], [F], 3, 0, 4001, "r1", "winners", 1, "Winners Final"),
+        ("bx3-lf", "bx3", [F], [D], 3, 1, 4002, "r1", "losers", 1, "Losers Final"),
+        ("bx3-g1", "bx3", [F], [C], 3, 2, 4003, "r1", "grand", 1, "Grand Final"),
+        ("bx3-g2", "bx3", [F], [C], 3, 0, 4004, "r1", "grand", 1, "Finals")]  # a reset in the same round, as on CM
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        db = sqlite3.connect(cls.path)
+        db.executemany("INSERT INTO events (event_id, host, tournament_name, year, start_time, is_official, is_twos,"
+                       " is_online, status, fetched_at) VALUES (?, 'SGG', ?, 2021, ?, 1, ?, 0, NULL, 't')",
+                       [("bx", "Bracket Open", 1000, 0), ("bx2", "Bracket Duos", 3000, 1), ("bx3", "Bracket Cup", 4000, 0)])
+        db.executemany("INSERT INTO matches (match_id, event_id, side1_score, side2_score, reported_winner_side, start_time,"
+                       " bracket_group, bracket_side, round_number, round_name, source, fetched_at)"
+                       " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'startgg', 't')",
+                       [(m, e, s1, s2, 1 if s1 > s2 else 2, t, g, side, n, name)
+                        for m, e, _, _, s1, s2, t, g, side, n, name in cls.BRACKETS])
+        db.executemany("INSERT INTO match_players VALUES (?, ?, ?)", [(m[0], side, pid) for m in cls.BRACKETS
+                                                                      for side, pids in ((1, m[2]), (2, m[3])) for pid in pids])
+        db.commit()
+        db.close()
+        cls.tools = react.Tools(cls.path)  # the new events' names
+
+    def runs(self, **arguments):
+        out = self.call("losers_runs", **arguments)
+        return [] if not out["tables"] else out["tables"][0]["rows"]
+
+    def test_the_longest_runs_first_each_with_how_it_ended(self):
+        rows = self.runs(top=5)
+        self.assertEqual([(r[0], r[1], r[6], r[7], r[8], r[9], r[10], r[11], r[12]) for r in rows], [
+            (1, "E", 4, "Losers Round 1", "Losers Final", 2, "lost the grand final reset", "A", "3-1, 2-3"),  # both phases
+            (2, "C / D", 1, "Losers Final", "Losers Final", 1, "lost the grand final", "A / B", "2-3"),
+            (2, "F", 1, "Losers Final", "Losers Final", 1, "won the event", "C", "3-2, 3-0")])  # tied: one rank
+        self.assertEqual(rows[1][2], [C, D])  # a team on one row, with its players' IDs
+
+    def test_ended_mode_and_player_narrow_the_runs(self):
+        self.assertEqual([r[1] for r in self.runs(ended="lost_reset")], ["E"])
+        self.assertEqual([r[1] for r in self.runs(ended="reset")], ["E"])  # as a model may write it
+        self.assertEqual([r[1] for r in self.runs(ended="won")], ["F"])
+        self.assertEqual([r[1] for r in self.runs(mode="2v2")], ["C / D"])
+        self.assertEqual([r[1] for r in self.runs(player_id=E)], ["E"])
+        mine = self.call("losers_runs", player_id=A2)  # A's other record: A has no runs
+        self.assertEqual(mine["tables"], [])
+        self.assertIn("another record of A", " ".join(mine["notes"]))
+        self.assertIn("ended is one of", self.call("losers_runs", ended="draws")["error"])
+
+    def test_the_view_numbers_a_grand_final_and_its_reset_and_marks_the_last_bracket(self):
+        db = sqlite3.connect(self.path)
+        rows = dict(db.execute("SELECT match_id || '/' || player_id, grand_final || ',' || in_last_bracket"
+                               " FROM v_bracket_sets WHERE event_id = 'bx'").fetchall())
+        db.close()
+        self.assertEqual((rows[f"bx-g1/{E}"], rows[f"bx-g2/{E}"]), ("1,1", "2,1"))
+        self.assertIsNone(rows[f"bx-l1/{E}"])  # no grand_final: the whole text is NULL
+        self.assertEqual(len(rows), 18)  # every set from both sides
+
+    def test_the_prompt_names_the_view_and_the_template_on_a_snapshot_with_rounds(self):
+        system = react.prompt(self.path, react.MAX_STEPS)
+        self.assertIn("- v_bracket_sets(player_id, match_id", system)
+        self.assertIn("grand final reset: losers_runs", system)
+        self.assertIn("round is in v_bracket_sets, by match_id", system)
+        self.assertNotIn("No round names are", system)
+        self.assertIn("losers_runs", self.tools.names)
+
+
+class NoRoundsTest(unittest.TestCase):
+    """A snapshot built before rounds were kept, as eval-v1 was: no v_bracket_sets, no losers_runs, and the prompt as
+    it was measured."""
+
+    class Text:
+        def __init__(self, text):
+            self.text = text
+
+        def read_text(self, encoding=None):
+            return self.text
+
+    def test_a_snapshot_without_rounds_gets_no_bracket_view_tool_or_prompt_lines(self):
+        import tools as tool_module
+        schema = re.sub(r"\n *(bracket_group|bracket_side|round_number|round_name) [^\n]*", "",
+                        build.SCHEMA.read_text(encoding="utf-8"))
+        views = "\n\n".join(v for name, v in tool_module.view_definitions().items() if name != "v_bracket_sets")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "old.sqlite"
+            db = sqlite3.connect(path)
+            with patch.object(build, "SCHEMA", self.Text(schema)), patch.object(build, "VIEWS", self.Text(views)):
+                populate(db)
+            db.commit()
+            db.close()
+            self.assertFalse(tool_module.has_rounds(path))
+            db = tool_module.connect(path, 5)
+            temp = {n for (n,) in db.execute("SELECT name FROM sqlite_temp_master")}
+            db.close()
+            self.assertNotIn("v_bracket_sets", temp)  # created, unreadable, dropped
+            old = react.Tools(path)
+            self.assertNotIn("losers_runs", old.names)
+            self.assertIn("no tool named 'losers_runs'", old.call("losers_runs", {})["error"])
+            system = react.prompt(path, react.MAX_STEPS)
+            self.assertIn("No round names are\n  stored", system)
+            self.assertNotIn("v_bracket_sets", system)
+            self.assertNotIn("losers_runs", system)
 
 
 class DominantWinsTest(Fixture):

@@ -26,6 +26,7 @@ import asyncio
 import json
 import os
 import sys
+import threading
 import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
@@ -459,6 +460,9 @@ def main(argv=None):
     if args.mode == "live":  # the transcripts say which database answered
         source.header["snapshot"] = {**source.header.get("snapshot", {}), "file": path.relative_to(react.ROOT).as_posix()}
     tools = runner.ProgressTools(path)
+    if react.has_rounds(path):  # every losers' run, worked out once in the background, before a question needs them
+        import templates
+        threading.Thread(target=templates.all_runs, args=(path,), daemon=True).start()
     import uvicorn
     mcp = None
     if args.mcp:

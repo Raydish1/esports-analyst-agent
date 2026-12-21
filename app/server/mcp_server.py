@@ -2,8 +2,9 @@
 with them: mounted at /mcp by main.py (--mcp), over Streamable HTTP.
 
 Tools:
-- the agent's own 14 (react.TOOLS): resolve_player, resolve_event, run_sql (read-only, on the views) and the
-  templates, with the schemas and descriptions the agent's model gets, run by react.Tools.call;
+- the agent's own 15 (react.Tools.offered): resolve_player, resolve_event, run_sql (read-only, on the views) and the
+  templates (losers_runs only on a database that keeps bracket rounds), with the schemas and descriptions the agent's
+  model gets, run by react.Tools.call;
 - six card tools, the web app's broadcast graphics as images (figures.Cards, drawn by card.html in a headless browser):
   player_card, head_to_head_card, partnership_card, teams_card, leaderboard_card, bracket_card. Each also returns the
   line the web app tells its agent (figures.summary), so the model can say what the card shows.
@@ -139,7 +140,7 @@ def build(path, base_url, earnings_sources=("Stats API",), tools=None):
     offered = [types.Tool(name=t["function"]["name"], description=t["function"]["description"],
                           inputSchema=t["function"]["parameters"],
                           annotations=types.ToolAnnotations(readOnlyHint=True, openWorldHint=False))
-               for t in react.TOOLS] + CARD_TOOLS
+               for t in tools.offered] + CARD_TOOLS
     names = {t.name for t in offered}
 
     @server.list_tools()

@@ -648,12 +648,32 @@ def view_definitions():
 
 def add_views(db):
     """Create, as temporary views, the views of ingest/views.sql that the database has nothing named like: a snapshot
-    frozen before a view was written gets it for this connection only. Returns their names."""
+    frozen before a view was written gets it for this connection only, when its tables have the columns the view
+    reads (eval-v1 has no bracket rounds, so no v_bracket_sets). Returns their names."""
     have = {name for (name,) in db.execute("SELECT name FROM sqlite_master")}
-    added = [name for name in view_definitions() if name not in have]
-    for name in added:
-        db.execute(re.sub(r"^CREATE VIEW", "CREATE TEMP VIEW", view_definitions()[name], count=1, flags=re.M))
+    added = []
+    for name, definition in view_definitions().items():
+        if name in have:
+            continue
+        db.execute(re.sub(r"^CREATE VIEW", "CREATE TEMP VIEW", definition, count=1, flags=re.M))
+        try:
+            db.execute(f"SELECT * FROM {name} LIMIT 0")  # SQLite checks a view's columns only when it's read
+        except sqlite3.OperationalError:
+            db.execute(f"DROP VIEW temp.{name}")
+            continue
+        added.append(name)
     return added
+
+
+@functools.lru_cache(maxsize=None)
+def has_rounds(path):
+    """Whether the snapshot keeps each set's bracket side and round (builds from 2026-12-21; eval-v1 doesn't): the
+    prompt's lines on rounds, v_bracket_sets and the templates that read it (losers_runs) come with them."""
+    db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        return any(column[1] == "bracket_side" for column in db.execute("PRAGMA table_info(matches)"))
+    finally:
+        db.close()
 
 
 def connect(path, seconds):

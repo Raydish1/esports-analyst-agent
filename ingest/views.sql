@@ -329,7 +329,8 @@ CREATE VIEW v_sets_1v1 AS
 --   winner_placement, loser_placement  each player's result in that competition (v_results). NULL for a player
 --                          without one, and at an event whose placements are unreliable.
 --   start_time             when the set started, where the platform reported it (some start.gg sets have none).
--- Finding a final: no round names are stored. A final is a set the winner took from the runner-up, winner_placement
+-- Finding a final: eval-v1 keeps no rounds (builds from 2026-12-21 do, in v_bracket_sets). There, a final is a set the
+-- winner took from the runner-up, winner_placement
 -- = 1 AND loser_placement = 2: the last by start_time if they met more than once (an earlier set in the winners'
 -- bracket, or the first set of a final that was reset). An event's last set by start_time alone isn't always it: a
 -- set's time can be missing or out of order (on eval-v1, the last set is 1st beating 2nd in 331 of 354 standard 1v1
@@ -381,3 +382,37 @@ WHERE a.alias GLOB '* 20[0-9][0-9]'
   AND (SELECT COUNT(DISTINCT a3.alias) FROM event_aliases a3
         WHERE a3.alias GLOB '* 20[0-9][0-9]'
           AND substr(a3.alias, 1, length(a3.alias) - 5) = substr(a.alias, 1, length(a.alias) - 5)) >= 2;
+
+CREATE VIEW v_bracket_sets AS
+-- One row per player (canonical) per counted set with its place in its bracket: v_match_results' sets, with the side
+-- and round their platform gave them. Builds from 2026-12-21 keep rounds; eval-v1 has none, so it gets no such view.
+--   bracket_group    the bracket a set was played in: a start.gg pool or a Challengermode stage. An event can have
+--                    several, played one after another (pools, then a top 16, then a top 8): order them by their
+--                    first start_time.
+--   bracket_side     'winners', 'losers' or 'grand' (the grand final's sets).
+--   round_number     the round on its side, counting up toward that side's final; round_name as the platform names it
+--                    ('Losers Quarter-Final', 'Lower Round 3', 'Grand Final Reset').
+--   grand_final      on a grand final's sets, 1 for the first set and 2 for the reset (a Challengermode final and its
+--                    reset can share a name); NULL elsewhere.
+--   in_last_bracket  1 for a set in the event's last bracket, the one with its grand final.
+--   side, side_players, won, games_won, games_lost, is_scored: as v_match_results. DQs, forfeits and ties are left
+--                    out there, as neither a win nor a loss, so a run of wins passes over them.
+-- A run through the losers' bracket, a side's losers sets won in a row, can span phases: a pool's losers bracket can
+-- lead into the next phase's. losers_runs (agent/templates.py) counts them.
+-- Fast when filtered by player_id or by event_id. grand_final and in_last_bracket are a subquery per row, read only
+-- when a query asks for them.
+SELECT r.player_id, r.match_id, r.event_id, r.competition_key, r.mode, r.format, r.start_date, r.start_time,
+       m.bracket_group, m.bracket_side, m.round_number, m.round_name,
+       CASE WHEN m.bracket_side = 'grand' THEN 1 + (
+         SELECT COUNT(*) FROM matches g
+          WHERE g.event_id = m.event_id AND g.bracket_group = m.bracket_group AND g.bracket_side = 'grand'
+            AND (g.round_number < m.round_number
+                 OR (g.round_number = m.round_number AND COALESCE(g.start_time, 0) < COALESCE(m.start_time, 0)))) END
+         AS grand_final,
+       COALESCE(m.bracket_group = (
+         SELECT g.bracket_group FROM matches g WHERE g.event_id = m.event_id AND g.bracket_side = 'grand'
+          ORDER BY g.start_time DESC LIMIT 1), 0) AS in_last_bracket,
+       r.side, r.side_players, r.won, r.games_won, r.games_lost, r.is_scored
+FROM v_match_results r
+JOIN matches m ON m.match_id = r.match_id
+WHERE m.bracket_side IS NOT NULL;

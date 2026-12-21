@@ -65,7 +65,7 @@ from number_check import (Claim, Evidence, Window, claims as number_claims, left
                           without)
 from templates import PLAYER_ARGUMENTS, TEMPLATES  # noqa: E402
 from tools import (CONFIDENT, SNAPSHOT, SQL_SECONDS, TOKEN_BUDGET, EventResolver, Resolver, connect,  # noqa: E402
-                   mixed_conditions, name_filters, player_ids, run_sql, tables)
+                   has_rounds, mixed_conditions, name_filters, player_ids, run_sql, tables)
 
 MODEL = "qwen3:30b"  # the web app reads it too (app/server/runner.py on claude/web-app)
 OPTIONS = {"num_ctx": 32768, "num_predict": 8192}  # plus the seed. The comparison's 16,384-token context is too small
@@ -103,7 +103,7 @@ Choosing a tool
   - the official Power Rankings, a player's PR, or who is ranked #1 in a region: power_rankings
   - the biggest upsets, an event's upsets, or a player's biggest upset wins: upsets
   - whom a player beat or lost to at an event, or their sets there (result="lost" for the losses): player_sets
-  - the most dominant win, a player's or an event's, or who won without dropping a game (flawless): dominant_wins
+  - the most dominant win, a player's or an event's, or who won without dropping a game (flawless): dominant_wins{rounds_choice}
   - a player's career earnings, or the top earners: run_sql on v_career_earnings, one figure per player (a player with
     no row has no figure, which isn't $0)
 - Give a template an event's name as the question writes it. It finds the events itself, so don't call resolve_event
@@ -194,14 +194,12 @@ Views
   is no prize money per tournament.
 - v_sets_1v1(match_id, event_id, competition_key, tournament_name, event_name, start_date, start_time, winner_id,
   winner_name, winner_placement, loser_id, loser_name, loser_placement, winner_games, loser_games, is_scored): one row
-  per 1v1 set, with both players' names, the score, and each player's placement at that event. No round names are
-  stored: an event's final is the set its winner took from its runner-up (winner_placement = 1 AND loser_placement
-  = 2), the last by start_time if there are several. Filter by event_id, winner_id or loser_id. For one player's
+  per 1v1 set, with both players' names, the score, and each player's placement at that event. {final_rule}
   sets, won and lost, query each side: winner_id = X OR loser_id = X reads every set and takes seconds.
 - v_event_series(series, year, event_id, tournament_name, event_name, start_date, mode, regional): the events of a
   yearly series, 'worlds' (the World Championship) or 'bcx'. Always filter series. regional is 1 for a year held as
   several regional championships (worlds 2020 and 2021, five each): an answer that counts titles says whether it
-  counted them.
+  counted them.{rounds_view}
 
 Views that hold each pairing more than once
 - v_head_to_head_1v1 holds every pairing twice, once from each player's side. The row with player_id = A and
@@ -472,10 +470,37 @@ def prompt_facts(path):
     return {"years": [first, y], "dates": [(y, m, d)]}
 
 
+# The prompt's lines on bracket rounds, by whether the snapshot keeps them (tools.has_rounds): eval-v1 doesn't, and its
+# prompt stays as it was measured. Live, with the rounds kept but unnamed, a visitor's question about a losers' run was
+# answered that the data has no bracket paths (2026-12-21)
+NO_ROUNDS = {"rounds_choice": "", "rounds_view": "", "final_rule": (
+    "No round names are\n  stored: an event's final is the set its winner took from its runner-up (winner_placement = 1"
+    " AND loser_placement\n  = 2), the last by start_time if there are several. Filter by event_id, winner_id or"
+    " loser_id. For one player's")}
+ROUNDS = {
+    "rounds_choice": ("\n  - the longest losers' (lower) bracket runs, a player's, or those ending in a grand final reset:"
+                      " losers_runs"),
+    "rounds_view": (
+        "\n- v_bracket_sets(player_id, match_id, event_id, competition_key, mode, format, start_date, start_time,"
+        " bracket_group,\n  bracket_side, round_number, round_name, grand_final, in_last_bracket, side, side_players,"
+        " won, games_won,\n  games_lost, is_scored): one row per person per counted set, with its place in its bracket."
+        " bracket_side is\n  'winners', 'losers' or 'grand'; grand_final is 1 for a grand final's first set and 2 for"
+        " its reset. An event can\n  have several brackets, each a bracket_group (pools, then a top 8), and"
+        " in_last_bracket is 1 in the one with its\n  grand final. Filter by player_id or event_id."),
+    "final_rule": ("Each set's\n  round is in v_bracket_sets, by match_id: an event's grand final has bracket_side ="
+                   " 'grand' there.\n  Filter by event_id, winner_id or loser_id. For one player's")}
+
+
+def round_lines(path):
+    """The prompt's lines on bracket rounds for the snapshot at path (ROUNDS or NO_ROUNDS)."""
+    return ROUNDS if has_rounds(path) else NO_ROUNDS
+
+
 def prompt(path, steps, templates=True):
     """The system prompt for the snapshot at path, for the tools offered (Tools.templates)."""
     text, (first, last) = SYSTEM if templates else without_templates(SYSTEM), coverage(path)
-    return text.format(budget=f"{TOKEN_BUDGET:,}", seconds=SQL_SECONDS, steps=steps, first=first, last=last)
+    return text.format(budget=f"{TOKEN_BUDGET:,}", seconds=SQL_SECONDS, steps=steps, first=first, last=last,
+                       **round_lines(path))
 
 
 def without_templates(text):
@@ -597,7 +622,10 @@ class Tools:
 
     def __init__(self, path=SNAPSHOT, templates=True):
         self.path, self.templates = path, templates
-        self.offered = TOOLS if templates else SQL_TOOLS
+        rounds = has_rounds(path)
+        self.offered = [tool for tool in (TOOLS if templates else SQL_TOOLS)
+                        if rounds or not getattr(TEMPLATES.get(tool["function"]["name"]), "needs_rounds", False)]
+        self.names = {tool["function"]["name"] for tool in self.offered}
         db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
         try:
             self.resolver, self.events = Resolver(db), EventResolver(db)
@@ -627,7 +655,7 @@ class Tools:
             if isinstance(value, str) and value.strip():
                 return run_sql(value, self.path)
             return {"error": "run_sql takes one argument, query: one SQLite SELECT statement"}
-        if name in TEMPLATES and self.templates:
+        if name in TEMPLATES and name in self.names:
             return TEMPLATES[name].call(self, arguments)
         return {"error": f"there is no tool named {name!r}: the tools are"
                          f" {listed([tool['function']['name'] for tool in self.offered])}"}

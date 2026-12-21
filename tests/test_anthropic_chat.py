@@ -104,7 +104,8 @@ class LoopTest(Fixture):
                      tool_use("toolu_2", "resolve_event", {"name": "worlds"}), stop="tool_use", read=900, written=60),
             response(thinking("Raydish has 6.", "s3"), text("Raydish has 6 official results."), read=960, written=80))
         chat = anthropic_chat.AnthropicChat(client=client)
-        trace = react.run("how many official results has raydish?", react.Tools(self.path), ask=chat, log=lambda *_: None,
+        tools = react.Tools(self.path)
+        trace = react.run("how many official results has raydish?", tools, ask=chat, log=lambda *_: None,
                           model=anthropic_chat.MODEL, think=True, seed=0)
         self.assertEqual((trace["outcome"], trace["answer"]), ("answered", "Raydish has 6 official results."))
         first, second, third = client.requests
@@ -116,7 +117,7 @@ class LoopTest(Fixture):
         self.assertEqual(third["messages"][3]["content"][0], {"type": "thinking", "thinking": "And worlds.",
                                                               "signature": "s2"})
         self.assertEqual(third["messages"][2]["content"][0]["tool_use_id"], "toolu_1")
-        self.assertEqual([t["name"] for t in first["tools"]], [t["function"]["name"] for t in react.TOOLS])
+        self.assertEqual([t["name"] for t in first["tools"]], [t["function"]["name"] for t in tools.offered])
         self.assertEqual((first["system"][-1]["cache_control"], first["cache_control"]), ({"type": "ephemeral"},) * 2)
         self.assertEqual((first["model"], first["thinking"], first["output_config"], first["betas"]),
                          ("claude-sonnet-5-5", anthropic_chat.THINKING, {"effort": "high"}, anthropic_chat.BETAS))

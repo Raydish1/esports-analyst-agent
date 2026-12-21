@@ -2,6 +2,47 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-21: the freeze lifted, and bracket rounds for the agent
+
+**What it asked.** The capstone is submitted, and Cortex continues as a personal, public project that improves from
+what people ask the live site, so the user lifted the agent's freeze (2026-12-21). The first change comes from a
+visitor's question on the live site: "Who has the longest lower bracket run who ended up losing in grand finals
+reset?". The agent queried four views, found no rounds, and answered that the data doesn't record bracket paths.
+The prompt said so too ("No round names are stored"). That was true of eval-v1, but the live build of that day
+(20261221T192017Z, rebuilt for the web app's bracket card) keeps each set's bracket side and round.
+
+**Setup.** One commit, with tests (767 unit tests pass):
+- `v_bracket_sets` (`ingest/views.sql`): one row per person per counted set, with its bracket (a pool or stage), its
+  side (winners, losers, grand), its round, `grand_final` (1, or 2 for the reset) and `in_last_bracket`. A build made
+  before it gets it as a temporary view (`tools.add_views`), but only if the snapshot can read it: SQLite accepts a
+  view over a column a table lacks and fails only when it's read, so `add_views` now reads each view it adds and drops
+  it if it can't.
+- `losers_runs`, a twelfth template: a side's losers sets won in a row at one event, every phase included (a pool's
+  losers bracket can lead into the next phase's), the longest first, each with how it ended (won the event, lost the
+  reset, lost the grand final, lost in the losers' bracket, or went on), against whom, and the grand final's scores.
+  DQs and forfeits are neither wins nor losses, so a run passes over them; crew battles are left out.
+  - Reading every bracket set through the view took 37 s with the agent's x64 Python, past run_sql's 30 s limit. So
+    every run is worked out once per snapshot (`templates.all_runs`), reading the tables one event at a time, and
+    kept: 75,242 runs, 44 s on this machine, a 34 MB peak (holding every set at once peaked at 559 MB, too much for
+    the Fly machine's 1 GB). The live server starts it in the background, and later calls only filter (0.0-2.6 s).
+- The prompt's lines on rounds (`react.ROUNDS`: the view, a "Choosing a tool" line, and where a set's round is) and
+  the template come only on a snapshot that keeps rounds (`tools.has_rounds`). On eval-v1 the prompt and the tools
+  are as they were measured, so the evaluation set stays a regression check.
+
+**Results.** The template on the live build, against the counts made by hand that afternoon: Emperor's 11 at the BCX
+Regional Qualifier BRZ (2017), SireXDD's 10 at Winter Championship SEA 2026 and powerbh's 9 at Spring Championship SA
+2026 come back as the longest runs that ended in a lost reset, with Kyato's 9 at the Brazil Brawlhalla Series
+Tournament #1 (2017) tied with powerbh's. Asked through the agent on Gemini (gemini-3.5-flash-lite, without
+retrieval, one run each):
+- the visitor's question: one `losers_runs` call (`ended="lost_reset"`), and an answer naming Emperor's 11 wins and
+  the 3-1, 2-3 reset against lFiend, with the next runs listed;
+- "what was sirexdd's longest losers run": `resolve_player`, then `losers_runs` with the player: 11 wins at the
+  Southeast Asia Mammoth Cup (2020), across three brackets, ended by a loss to Reaper;
+- "what round did zivai get knocked out in at bcx 2024 1v1": three `run_sql` queries on `v_bracket_sets`, and the
+  Losers Semi-Final, lost 3-2, as the bracket card shows.
+
+Not measured: the evaluation set (eval-v1 has no rounds, so nothing changed there) and a second seed.
+
 ## 2026-11-22: Checkpoint 5's measurement, the three-agent pipeline against the single agent
 
 **What it asked.** For completeness, the user asked for Checkpoint 5's multi-agent design (2026-11-09), built as an

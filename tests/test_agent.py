@@ -388,7 +388,8 @@ class RunSqlTest(Fixture):
             db.close()
         self.assertEqual(series, [("worlds", 2018, "dha18", "1v1", 0), ("worlds", 2019, "dha19", "1v1", 0),
                                   ("worlds", 2022, "bcx22-1", "1v1", 0), ("worlds", 2022, "bcx22-2", "2v2", 0)])
-        self.assertIn("v_sets_1v1", temporary)
+        self.assertIn("v_event_series", temporary)
+        self.assertNotIn("v_sets_1v1", temporary)  # it reads matches, which this database lacks: an unreadable view isn't added
         self.assertNotIn("v_results", temporary)  # the database has something by that name, which stays as it is
         self.assertEqual(tools.run_sql("SELECT COUNT(*) FROM v_results", self.path)["rows"],
                          [[sum(results for *_, results in PLAYERS)]])
@@ -595,7 +596,8 @@ class LoopTest(Fixture):
         with_templates = react.Conversation(self.tools, ask=Scripted(), log=lambda *_: None).system["content"]
         first, last = react.coverage(self.path)
         self.assertEqual(with_templates, react.SYSTEM.format(budget=f"{react.TOKEN_BUDGET:,}", seconds=react.SQL_SECONDS,
-                                                             steps=react.MAX_STEPS, first=first, last=last))
+                                                             steps=react.MAX_STEPS, first=first, last=last,
+                                                             **react.round_lines(self.path)))
 
     def test_the_prompts_own_facts_about_the_data_are_evidence_for_every_answer(self):  # live: "from 2017 onward"
         first, last = react.coverage(self.path)
@@ -1526,7 +1528,8 @@ class PromptTest(unittest.TestCase):
         self.assertLessEqual(set(self.LEFT_OUT), views)  # each reason names a real view
 
     def test_the_prompt_says_when_to_call_each_template(self):
-        choosing = react.SYSTEM.split("\nChoosing a tool\n")[1].split("\n\n")[0]
+        system = react.SYSTEM.replace("{rounds_choice}", react.ROUNDS["rounds_choice"])  # a snapshot that keeps rounds
+        choosing = system.split("\nChoosing a tool\n")[1].split("\n\n")[0]
         for name in templates.TEMPLATES:
             self.assertRegex(choosing, rf"\n  - [^\n]+: {name}\n", name)
         self.assertIn("so don't call resolve_event first", " ".join(choosing.split()))
