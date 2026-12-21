@@ -1454,8 +1454,9 @@ class Conversation:
             step = {"step": number, "seconds": round(time.monotonic() - begun, 2), "prompt_tokens": reply.get("prompt_eval_count"),
                     "cached_tokens": reply.get("prompt_eval_cached_count"), "output_tokens": reply.get("eval_count"),
                     "done_reason": reply.get("done_reason"), "thinking": thinking, "content": content, "tool_calls": []}
-            step.update({k: reply[k] for k in ("usage", "input_transformations") if reply.get(k)})  # another backend's:
-            # its input by price (cache writes, reads, the rest) and any thinking block it dropped (anthropic_chat.py)
+            step.update({k: reply[k] for k in ("usage", "input_transformations", "model") if reply.get(k)})  # another
+            # backend's: its input by price (cache writes, reads, the rest), any thinking block it dropped
+            # (anthropic_chat.py), and the model that answered, which the model pool picks per question (pool.py)
             trace["steps"].append(step)
             log(f"  step {number}: {step['seconds']:.1f} s, {step['output_tokens']} tokens, thinking {len(thinking):,} characters")
             if not calls:

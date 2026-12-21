@@ -122,6 +122,25 @@ class ErrorsTest(unittest.TestCase):
                 gemini_chat.post("p", {}, "k", sleep=lambda s: self.fail("waited"))
         self.assertEqual(caught.exception.retry_after, 3600)
 
+    def test_a_429_names_its_limit_and_the_day_is_never_retried(self):
+        def limit(quota_id, delay="5s"):
+            return {"error": {"code": 429, "message": "Quota exceeded.", "details": [
+                {"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{"quotaId": quota_id}]},
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": delay}]}}
+        day = limit("GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+        with patch("urllib.request.urlopen", side_effect=[http_error(429, day)]):
+            with self.assertRaises(gemini_chat.RateLimited) as caught:
+                gemini_chat.post("p", {}, "k", sleep=lambda s: self.fail("waited for tomorrow"))
+        self.assertEqual(caught.exception.kind, "day")
+        self.assertIn("RATE_LIMITED (day)", str(caught.exception.reason))
+        tokens = limit("GenerateContentInputTokensPerModelPerMinute-FreeTier", "30s")
+        with patch("urllib.request.urlopen", side_effect=[http_error(429, tokens)]):
+            with self.assertRaises(gemini_chat.RateLimited) as caught:
+                gemini_chat.post("p", {}, "k", sleep=lambda s: None)
+        self.assertEqual((caught.exception.kind, caught.exception.retry_after), ("tokens", 30))
+        self.assertEqual(gemini_chat.limit_kind(json.dumps(limit("GenerateRequestsPerMinutePerProjectPerModel"))),
+                         "minute")
+
     def test_a_5xx_is_retried(self):
         waits = []
         with patch("urllib.request.urlopen", side_effect=[http_error(503, {"error": {"message": "overloaded"}}),
@@ -168,21 +187,28 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(len(cache.replies), 0)
 
 
-class PacerTest(unittest.TestCase):
-    def test_waits_for_a_slot_then_refuses_a_long_wait(self):
-        now, slept = [0.0], []
-        pacer = gemini_chat.Pacer(rpm=2, most=30, clock=lambda: now[0], sleep=slept.append)
-        pacer.wait()
-        now[0] = 10
-        pacer.wait()
-        now[0] = 40
-        pacer.wait()  # the first slot frees at 60
-        self.assertEqual(slept, [20])
-        now[0] = 41
-        pacer.wait()  # 10 and 60 are the two in the window: the next slot is at 70
-        self.assertEqual(slept, [20, 29])
-        with self.assertRaises(gemini_chat.RateLimited):
-            pacer.wait()  # 60 and 70 now: the next slot is at 120, 79 s away
+class GateTest(unittest.TestCase):
+    def test_the_gate_counts_requests_sent_not_replies_from_the_cache(self):
+        opened, settled = [], []
+
+        def gate():
+            opened.append(1)
+            return settled.append
+        cache = gemini_chat.ReplyCache()
+        poster = Poster(api_reply({"text": "Boomie."}, usage={"promptTokenCount": 10600}))
+        for _ in range(2):
+            chat = gemini_chat.GeminiChat(key="k", poster=poster, cache=cache, gate=gate)
+            out = chat([{"role": "user", "content": "who is b?"}], model="gemini-3.1-flash-lite")
+        self.assertEqual((len(opened), settled), (1, [10600]))
+        self.assertEqual(out["model"], "gemini-3.1-flash-lite")
+
+    def test_a_gate_that_refuses_sends_nothing(self):
+        def gate():
+            raise RuntimeError("no room")
+        poster = Poster()
+        with self.assertRaises(RuntimeError):
+            gemini_chat.GeminiChat(key="k", poster=poster, gate=gate)([{"role": "user", "content": "q"}], model="m")
+        self.assertEqual(poster.bodies, [])
 
 
 class EmbedTest(unittest.TestCase):

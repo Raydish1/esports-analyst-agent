@@ -15,11 +15,13 @@ The boundary, both ways:
 - Back: the text, the thought summaries, and the function calls with their ids; the usage as prompt_eval_count,
   prompt_eval_cached_count and eval_count (output and thought tokens), with the raw usage beside them.
 
-Errors: a 429 (the free tier's per-minute or per-day limit) is retried once if the API asks for a short wait, then
-raised as RateLimited, a URLError whose text starts with RATE_LIMITED, which the loop records as the question's
-outcome ("request error ...") and the web app turns into a "busy, try again in a minute" message. A 5xx or a dropped
-connection is retried with a backoff, then raised as a URLError too. A reply the API blocks for safety ends the
-question as refused (react.ending)."""
+Errors: a 429 names the limit it hit (limit_kind: requests a minute, input tokens a minute, or requests a day). One
+for the minute is retried once if the API asks for a short wait; then, or at once for the day, it's raised as
+RateLimited, a URLError whose text starts with RATE_LIMITED and its kind, which the loop records as the question's
+outcome ("request error ...") and the web app turns into "busy, try again in a minute" or "come back tomorrow". The
+model pool (pool.py) catches it first and moves the question to another model. A 5xx or a dropped connection is
+retried with a backoff, then raised as a URLError too. A reply the API blocks for safety ends the question as refused
+(react.ending)."""
 
 import hashlib
 import json
@@ -44,12 +46,12 @@ REFUSED = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "I
 
 
 class RateLimited(urllib.error.URLError):
-    """The API's 429 after the retry: a per-minute or per-day limit. retry_after is the wait the API asked for, in
-    seconds, or None."""
+    """A 429 after the retry, or the model pool with no room: kind is "minute", "tokens" (a minute's input tokens) or
+    "day"; retry_after is the wait the API asked for, in seconds, or None."""
 
-    def __init__(self, detail, retry_after=None):
-        super().__init__(f"{RATE_LIMITED}: the Gemini API's rate limit ({detail})")
-        self.retry_after = retry_after
+    def __init__(self, detail, retry_after=None, kind="minute"):
+        super().__init__(f"{RATE_LIMITED} ({kind}): {detail}")
+        self.retry_after, self.kind = retry_after, kind
 
 
 def api_key():
@@ -72,12 +74,12 @@ def post(path, body, key, timeout=REQUEST_SECONDS, sleep=time.sleep):
         except urllib.error.HTTPError as e:
             text = e.read().decode("utf-8", "replace")
             if e.code == 429:
-                wait = retry_delay(text)
-                if not waited_once and wait is not None and wait <= SHORT_WAIT:
+                wait, kind = retry_delay(text), limit_kind(text)
+                if kind != "day" and not waited_once and wait is not None and wait <= SHORT_WAIT:
                     waited_once = True
                     sleep(wait + 0.5)
                     continue
-                raise RateLimited(short(text), wait) from None
+                raise RateLimited(f"the Gemini API's limit ({short(text)})", wait, kind) from None
             if e.code >= 500 and attempt < len(BACKOFF):
                 sleep(BACKOFF[attempt])
                 continue
@@ -94,6 +96,12 @@ def retry_delay(text):
     """The wait a 429's RetryInfo asks for, in seconds, or None."""
     found = re.search(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"', text or "")
     return float(found.group(1)) if found else None
+
+
+def limit_kind(text):
+    """The limit a 429's QuotaFailure names: "day" (requests a day), "tokens" (input tokens a minute), else "minute"."""
+    ids = " ".join(re.findall(r'"quotaId"\s*:\s*"([^"]+)"', text or ""))
+    return "day" if "PerDay" in ids else "tokens" if "Token" in ids else "minute"
 
 
 def short(text, width=300):
@@ -203,29 +211,6 @@ def reply(data):
     return out, parts
 
 
-class Pacer:
-    """At most `rpm` requests in any 60 seconds, shared by a server's conversations: a request over it waits for a
-    slot, up to `most` seconds, then raises RateLimited without asking. The free tier's per-minute limit is small
-    (in the 2026-12-21 comparison it refused the 16th request or so within a minute), and the web app asks one
-    question at a time, so waiting a few seconds beats telling a visitor to come back. GEMINI_RPM sets it."""
-
-    def __init__(self, rpm=None, most=40, clock=time.monotonic, sleep=time.sleep):
-        self.rpm = rpm or int(os.environ.get("GEMINI_RPM", "12"))
-        self.most, self.clock, self.sleep = most, clock, sleep
-        self.sent, self.lock = [], threading.Lock()
-
-    def wait(self):
-        with self.lock:
-            now = self.clock()
-            self.sent = [t for t in self.sent if now - t < 60]
-            delay = 0.0 if len(self.sent) < self.rpm else 60 - (now - self.sent[len(self.sent) - self.rpm])
-            if delay > self.most:
-                raise RateLimited(f"more than {self.rpm} requests a minute", delay)
-            self.sent.append(now + delay)
-        if delay > 0:
-            self.sleep(delay)
-
-
 class ReplyCache:
     """The API's replies by request, shared by every conversation of a server, so an identical question costs no
     request (the free tier's limits) and answers at once. A question asked again sends the same requests in the
@@ -241,6 +226,12 @@ class ReplyCache:
     @staticmethod
     def key(path, body):
         return hashlib.sha256((path + json.dumps(body, sort_keys=True, ensure_ascii=False)).encode("utf-8")).hexdigest()
+
+    def __contains__(self, key):
+        """Whether a reply is kept for the key, without counting a hit or a miss."""
+        with self.lock:
+            found = self.replies.get(key)
+            return found is not None and self.clock() - found[0] <= self.ttl
 
     def get(self, key):
         with self.lock:
@@ -263,14 +254,16 @@ class ReplyCache:
 
 class GeminiChat:
     """react.chat's stand-in on the Gemini API, called with the loop's history, model, think, seed and tools. It keeps
-    each reply's parts (kept) to send back unchanged; one per conversation. cache: a ReplyCache shared by a server's
-    conversations, or None; pacer: a Pacer shared the same way, or None. thinking_level: the API's thinkingLevel
-    (minimal, low, medium, high), or None for the model's default (GEMINI_THINKING_LEVEL)."""
+    each reply's parts (kept) to send back unchanged; one per conversation and model. cache: a ReplyCache shared by a
+    server's conversations, or None. gate: called before a request goes out (not for a cached reply), by the model
+    pool to count it (pool.PoolChat): it may raise, and its result is called with the request's real input tokens.
+    thinking_level: the API's thinkingLevel (minimal, low, medium, high), or None for the model's default
+    (GEMINI_THINKING_LEVEL)."""
 
     def __init__(self, key=None, thinking_level=None, max_tokens=MAX_TOKENS, sleep=time.sleep, poster=post, cache=None,
-                 pacer=None):
+                 gate=None):
         self.key, self.max_tokens, self.sleep, self.post, self.cache = key, max_tokens, sleep, poster, cache
-        self.pacer = pacer
+        self.gate = gate
         self.thinking_level = thinking_level or os.environ.get("GEMINI_THINKING_LEVEL") or None
         self.kept = {}
 
@@ -294,12 +287,14 @@ class GeminiChat:
         key = self.cache.key(path, body) if self.cache is not None else None
         data = self.cache.get(key) if key else None
         if data is None:
-            if self.pacer is not None:
-                self.pacer.wait()
+            settle = self.gate() if self.gate is not None else None
             data = self.post(path, body, self.key, sleep=self.sleep)
+            if settle:
+                settle((data.get("usageMetadata") or {}).get("promptTokenCount"))
             if key and (data.get("candidates") or [{}])[0].get("content"):  # never a blocked or empty reply
                 self.cache.put(key, data)
         out, parts = reply(data)
+        out["model"] = model
         if out["message"]["tool_calls"]:
             self.kept[out["message"]["tool_calls"][0]["id"]] = parts
         elif out["message"]["content"].strip():

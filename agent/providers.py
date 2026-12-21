@@ -1,6 +1,7 @@
 """The model providers the agent can answer with (2026-12-21), behind one small interface, so the web app, ask.py and
 the evaluation scripts pick one by name instead of each knowing every backend:
-- gemini: the Gemini API's free tier (gemini_chat.py), GEMINI_API_KEY; no GPU and no cost. The default.
+- gemini: the Gemini API's free tier (gemini_chat.py), GEMINI_API_KEY; no GPU and no cost. The default. It answers on
+  a pool of free models, each question on the one with the most room (pool.py); gemini:<model> is one of them alone.
 - anthropic: Claude Sonnet on the Messages API (anthropic_chat.py), ANTHROPIC_API_KEY; paid per question.
 - ollama: qwen3:30b on the user's own GPU through OLLAMA_BASE_URL (react.chat).
 LLM_PROVIDER picks the default (gemini when it isn't set). Every chat is called as react.chat is and returns a reply in
@@ -45,11 +46,15 @@ def get(name=None, seed=0):
     """The provider by name (default: LLM_PROVIDER, else gemini). "gemini:<model>" is one Gemini model by its id, for
     the evaluation scripts, and is named by the model (so are its traces' files)."""
     name = (name or default_name()).lower()
-    if name == "gemini" or name.startswith("gemini:"):
+    if name == "gemini":
+        import pool
+        return Provider("gemini", f"{pool.LABEL} (free)", {"model": pool.NAME, "think": True, "seed": seed},
+                        lambda: pool.PoolChat(pool.shared()), needs=("GEMINI_API_KEY",))
+    if name.startswith("gemini:"):
         import gemini_chat
         model = name.partition(":")[2] or gemini_chat.MODEL
-        return Provider("gemini" if name == "gemini" else model, f"{model} (free)",
-                        {"model": model, "think": True, "seed": seed}, gemini_chat.GeminiChat, needs=("GEMINI_API_KEY",))
+        return Provider(model, f"{model} (free)", {"model": model, "think": True, "seed": seed}, gemini_chat.GeminiChat,
+                        needs=("GEMINI_API_KEY",))
     if name == "anthropic":
         import anthropic_chat
         return Provider("anthropic", f"{anthropic_chat.MODEL} (API, paid)",

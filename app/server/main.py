@@ -331,6 +331,7 @@ def replay_source(runs=None, speed=0.1):
 
 # The page's ids for the providers (agent/providers.py), in the order it lists them after the default
 PAGE_IDS = {"gemini": "gemini", "ollama": "qwen", "anthropic": "sonnet"}
+USAGE = react.ROOT / "data" / "pool" / "usage.json"  # each free model's requests today (pool.py); on Fly, the volume
 PUBLIC_ONLY = "gemini"  # the one model a public site lets visitors pick: free, and on no one's GPU
 
 
@@ -340,12 +341,13 @@ def live_backends(public, ollama_up, default=None):
     and qwen runs on the user's own GPU, so they're listed even where their keys aren't set (the hosted server). At
     home, qwen is grayed out when the GPU server doesn't answer, and a provider whose key isn't set isn't listed."""
     import anthropic_chat
+    import pool
     import providers
-    import gemini_chat
     default = default or providers.default_name()
-    cache = gemini_chat.ReplyCache()  # shared: the same question from anyone costs no request
-    pacer = gemini_chat.Pacer()  # shared: the free tier's requests a minute, waited for instead of refused
-    makers = {"gemini": lambda: gemini_chat.GeminiChat(cache=cache, pacer=pacer), "ollama": lambda: react.chat,
+    # shared by every conversation: each free model's quota, saved across restarts, and the reply cache, so the same
+    # question from anyone costs no request
+    models = pool.Pool(path=USAGE)
+    makers = {"gemini": lambda: pool.PoolChat(models), "ollama": lambda: react.chat,
               "anthropic": anthropic_chat.AnthropicChat}
     backends = {}
     for name in [default] + [n for n in ("gemini", "ollama", "anthropic") if n != default]:
