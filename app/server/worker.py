@@ -22,7 +22,8 @@ CONVERSATIONS = 300  # a page opens one at its first question; the oldest idle o
 IDLE_SECONDS = 30 * 60
 JOB_SECONDS = 10 * 60  # how long a finished job's events are kept for a page to read
 WORKERS = 4  # questions answered at once: two free models at 12 requests a minute take about 8 questions a minute
-WAIT_FOR_MODEL = 60  # seconds the head of the line waits for a model with room before it's told the site is busy
+WAIT_FOR_MODEL = 70  # seconds the head of the line waits for a model with room before it's told the site is busy:
+# a minute, the longest any model's minute holds its room, and a margin
 
 
 class Full(RuntimeError):
@@ -69,10 +70,11 @@ class Session:
 
 class Worker:
     def __init__(self, make_agent, max_waiting=MAX_WAITING, conversations=CONVERSATIONS, idle=IDLE_SECONDS,
-                 clock=time.monotonic, workers=WORKERS, wait_for_model=WAIT_FOR_MODEL):
+                 clock=time.monotonic, workers=WORKERS, wait_for_model=WAIT_FOR_MODEL, poll=1.0):
         self.make_agent, self.max_waiting, self.max_conversations, self.idle, self.clock = (
             make_agent, max_waiting, conversations, idle, clock)
-        self.workers, self.wait_for_model = workers, wait_for_model
+        self.workers, self.wait_for_model, self.poll = workers, wait_for_model, poll  # poll: seconds between looks at
+        # a waiting head's model, in real time (app/dev/simulate_burst.py runs a faster clock)
         self.sessions, self.jobs, self.waiting = {}, {}, collections.deque()
         self.lock = threading.Condition()
         self.threads, self.running = [], set()
@@ -190,7 +192,7 @@ class Worker:
                     continue
                 if not block:
                     return None
-                self.lock.wait(timeout=1.0)  # a model's minute frees with time, and an ending question notifies
+                self.lock.wait(timeout=self.poll)  # a model's minute frees with time, and an ending question notifies
 
     @staticmethod
     def room(job):

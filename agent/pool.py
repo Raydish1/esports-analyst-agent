@@ -327,7 +327,7 @@ class PoolChat:
     parts its own model returned). make(member, gate): a model's chat, whose gate() it calls before a request goes out
     (not for a cached reply) and whose result it calls with the request's real input tokens."""
 
-    WAIT = 60  # seconds a question waits for a model with room before it fails as busy
+    WAIT = 70  # seconds a question waits for a model with room before it fails as busy: a minute and a margin
     SHORT = 10  # seconds a request waits for its own model's minute before the question moves to another model
 
     def __init__(self, pool, make=None, sleep=time.sleep, clock=time.monotonic):
