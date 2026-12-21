@@ -103,7 +103,7 @@ WINNERS_ROUNDS = ("WINNERS QUARTER-FINAL", "WINNERS SEMI-FINAL", "WINNERS FINAL"
 LOSERS_ROUNDS = ("TOP 8 ELIMINATION", "ELIMINATION QUARTER-FINAL", "ELIMINATION SEMI-FINAL", "ELIMINATION FINAL")
 GRAND_ROUNDS = ("GRAND FINAL", "GRAND FINAL RESET")
 # The tops a last bracket can be drawn from, by its last losers' rounds' sizes: a top 8, or a top 6 or 4 when an
-# earlier phase decided the places below (BCX 2024's 2v2: its top 8 played in pools, its last bracket a top 4)
+# earlier phase decided the places below (the Royales: groups, then a top 4 bracket)
 TOPS = ((8, [2, 2, 1, 1]), (6, [2, 1, 1]), (4, [1, 1]))
 # An event and the official events in the standard format held within a week of it (figures.sibling)
 SIBLINGS = ("SELECT event_id, tournament_name, event_name, start_date, mode, host, sgg_tournament_slug FROM v_events"
@@ -407,13 +407,13 @@ class Cards:
         return {"kind": "bracket", "brackets": brackets, "initial": initial if initial in modes else modes[0]}
 
     def one_bracket(self, event):
-        """One event's last bracket (the one with its grand final) from its top 8 down, as a bracket: the last four
-        losers' rounds when they hold 2, 2, 1 and 1 sets, and the winners' rounds that lead to the same places, from
-        their quarter-finals only when all eight started there (at the end of a big bracket, a quarter-final's loser
-        can go out before the top 8); or the top 6 (2, 1, 1) or top 4 (1, 1) an event's last bracket was, when an
-        earlier phase decided the places below. Each round is ordered by who went on, so a set
-        sits beside the sets it came from. None for an event with no such bracket, or a database built before sets
-        kept their rounds."""
+        """One event's top 8 as a bracket: the last four losers' rounds when they hold 2, 2, 1 and 1 sets, and the
+        winners' rounds that lead to the same places (drawn_top). From its last bracket (the one with its grand
+        final), joined to the pool before it when that bracket was the finals of a top 8 the pool began (BCX 2024's
+        2v2: its top 16 pool played down to four, who played the finals in a bracket of their own); else the top 6 or
+        4 its last bracket was, when an earlier phase decided the places below (the Royales: groups, then a top 4).
+        Each round is ordered by who went on, so a set sits beside the sets it came from. None for an event with no
+        such bracket, or a database built before sets kept their rounds."""
         try:
             rows = self.query(BRACKET_SETS, (event["event_id"],))
         except sqlite3.OperationalError:  # no round columns: eval-v1
@@ -424,28 +424,16 @@ class Cards:
         grand = [s for s in sets if s["side"] == "grand"]
         if not grand:
             return None
-        group = max(grand, key=lambda s: s["start"])["group"]
-        mine = [s for s in sets if s["group"] == group]
-
-        def rounds(side):
-            numbers = sorted({s["round"] for s in mine if s["side"] == side and s["round"] is not None})
-            return [sorted((s for s in mine if s["side"] == side and s["round"] == n), key=lambda s: (s["start"], s["id"]))
-                    for n in numbers]
-        winners, losers = rounds("winners"), rounds("losers")
-        finals = sorted((s for s in mine if s["side"] == "grand"), key=lambda s: (s["round"] or 0, s["start"]))
-        size = next((n for n, tail in TOPS if [len(r) for r in losers[-len(tail):]] == tail), None)
-        if size is None or not winners or len(winners[-1]) != 1 or len(finals) > 2:
+        last = max(grand, key=lambda s: s["start"])["group"]
+        drawn, joined = drawn_top(sets, [last]), False
+        if drawn and drawn["size"] < 8 and (pool := feeding_pool(sets, last)):
+            whole = drawn_top(sets, [pool, last])
+            if whole and whole["size"] == 8 and len(sides_shown(whole)) == 8:
+                drawn, joined = whole, True
+        if drawn is None:
             return None
-        losers = losers[-len(dict(TOPS)[size]):]
-        below = {frozenset(side) for r in losers for s in r for side in s["players"]}
-        keep, most = 1, 4 if size == 8 else 2  # the winners' rounds whose every loser plays on in the drawn ones
-        while (keep < len(winners) and len(winners[-keep - 1]) == 2 * len(winners[-keep]) <= most
-               and lost(winners[-keep - 1]) <= below):
-            keep += 1
-        winners = winners[-keep:]
-        for side in (winners, losers):
-            for k in range(len(side) - 2, -1, -1):  # each round in the order its winners went on
-                side[k] = went_on(side[k], side[k + 1])
+        size, winners, losers, finals = drawn["size"], drawn["winners"], drawn["losers"], drawn["finals"]
+        mine = [s for r in winners + losers for s in r] + finals
         ids = sorted({i for s in mine for side in s["players"] for i in side})
         name = {i: untagged(n) for i, n in zip(ids, self.names(ids))}  # the broadcast names a player without a tag
 
@@ -459,13 +447,15 @@ class Cards:
                               "player_ids": s["players"][k], "score": text})
             return {"sides": sides, "winner": (s["winner"] - 1) if s["winner"] in (1, 2) else None}
         mode = event.get("mode") or ("2v2" if any(len(side) > 1 for s in mine for side in s["players"]) else "1v1")
+        where = ("the event's last two phases (the pool that fed its finals, then the finals' bracket)" if joined
+                 else "the event's last bracket")
         earlier = "" if size == 8 else f" Its last bracket was its top {size}: the places below were decided earlier."
         return {"event": event.get("name"), "date": event.get("date"), "mode": mode, "size": size,
                 "image": self.images.url(event["event_id"]),
                 "winners": [[shown(s) for s in r] for r in winners], "winners_rounds": list(WINNERS_ROUNDS[-len(winners):]),
                 "losers": [[shown(s) for s in r] for r in losers], "losers_rounds": list(LOSERS_ROUNDS[-len(losers):]),
                 "grand": [shown(s) for s in finals], "grand_rounds": list(GRAND_ROUNDS[:len(finals)]),
-                "scope": f"The top {size} of the event's last bracket, as played: the winners' side above, the"
+                "scope": f"The top {size} of {where}, as played: the winners' side above, the"
                          f" elimination side below, scores in games.{earlier}"}
 
     def sibling(self, event):
@@ -650,6 +640,58 @@ def unmoded(name):
 def untagged(name):
     """A name without its team tag: "IRIS | Shade" is Shade."""
     return re.sub(r"^.*\s\|\s+", "", name).strip() or name
+
+
+def drawn_top(sets, groups):
+    """The top a bracket draws from the sets of the groups given, in the order they were played (a pool before the
+    finals it fed): {"size", "winners", "losers", "finals"}, the last four losers' rounds when they hold 2, 2, 1 and 1
+    sets (or the last three or two, for a top 6 or 4), and the winners' rounds that lead to the same places, from
+    their quarter-finals only when all eight started there (at the end of a big bracket, a quarter-final's loser can
+    go out before the top 8). Each round's sets in the order their winners went on. None when the rounds end in no
+    top 8, 6 or 4."""
+    def rounds(side):
+        out = []
+        for group in groups:  # round numbers start again in each group
+            mine = [s for s in sets if s["group"] == group and s["side"] == side and s["round"] is not None]
+            out += [sorted((s for s in mine if s["round"] == n), key=lambda s: (s["start"], s["id"]))
+                    for n in sorted({s["round"] for s in mine})]
+        return out
+    winners, losers = rounds("winners"), rounds("losers")
+    finals = sorted((s for s in sets if s["group"] == groups[-1] and s["side"] == "grand"),
+                    key=lambda s: (s["round"] or 0, s["start"]))
+    size = next((n for n, tail in TOPS if [len(r) for r in losers[-len(tail):]] == tail), None)
+    if size is None or not winners or len(winners[-1]) != 1 or len(finals) > 2:
+        return None
+    losers = losers[-len(dict(TOPS)[size]):]
+    below = {frozenset(side) for r in losers for s in r for side in s["players"]}
+    keep, most = 1, 4 if size == 8 else 2  # the winners' rounds whose every loser plays on in the drawn ones
+    while (keep < len(winners) and len(winners[-keep - 1]) == 2 * len(winners[-keep]) <= most
+           and lost(winners[-keep - 1]) <= below):
+        keep += 1
+    winners = winners[-keep:]
+    for side in (winners, losers):
+        for k in range(len(side) - 2, -1, -1):  # each round in the order its winners went on
+            side[k] = went_on(side[k], side[k + 1])
+    return {"size": size, "winners": winners, "losers": losers, "finals": finals}
+
+
+def feeding_pool(sets, last):
+    """The group every side of a last bracket played its latest set in before it, when that's one group: the pool
+    that fed those finals. None when they came from several pools, or some from none."""
+    sides = {frozenset(side) for s in sets if s["group"] == last for side in s["players"]}
+    latest = {}
+    for s in sets:
+        for side in s["players"]:
+            team = frozenset(side)
+            if s["group"] != last and team in sides and s["start"] >= latest.get(team, (-1, None))[0]:
+                latest[team] = (s["start"], s["group"])
+    pools = {group for _, group in latest.values()}
+    return pools.pop() if len(latest) == len(sides) and len(pools) == 1 else None
+
+
+def sides_shown(drawn):
+    """The sides a drawn top shows, each as the set of its players."""
+    return {frozenset(side) for r in drawn["winners"] + drawn["losers"] for s in r for side in s["players"]}
 
 
 def lost(sets):

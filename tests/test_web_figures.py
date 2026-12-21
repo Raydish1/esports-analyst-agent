@@ -241,10 +241,30 @@ BIG = [r for r in EIGHT if r[0] not in ("L12-0", "L13a")] + [bset("L12-0", "lose
                                                                bset("L13a", "losers", 13, 9, 7, 2, (1, 3), 10)]
 
 
-# The finals of a top 4: a last bracket whose places below were decided earlier (BCX 2024's 2v2)
+# The finals of a top 4: a last bracket whose places below were decided earlier (the Royales: groups, then a top 4)
 FOUR = [bset("F", "winners", 1, 1, 2, 1, (3, 1), 1), bset("G", "grand", 2, 1, 3, 1, (3, 0), 9),
         bset("LS", "losers", 3, 4, 2, 2, (0, 3), 2), bset("LF", "losers", 4, 2, 3, 2, (2, 3), 3)]
 ONE = {"event_id": "e1", "name": "Winter 2026 - 1v1", "date": "2026-03-01", "mode": "1v1"}
+
+
+def pool(match_id, side, number, first, second, won, scores, start):
+    return bset(match_id, side, number, first, second, won, scores, start, group="top16")
+
+
+def finals(match_id, side, number, first, second, won, scores, start):
+    return bset(match_id, side, number, first, second, won, scores, start, group="top4")
+
+
+# A top 8 in two phases (BCX 2024's 2v2): a top 16 pool played down to four, whose quarter-finals sent 9, 10 and 11
+# out before the top 8; then the four played the finals in a bracket of their own
+POOLED = [pool("W1", "winners", 2, 1, 9, 1, (3, 0), 1), pool("W2", "winners", 2, 4, 10, 1, (3, 1), 2),
+          pool("W3", "winners", 2, 2, 7, 1, (3, 2), 3), pool("W4", "winners", 2, 3, 11, 1, (3, 0), 4),
+          pool("S1", "winners", 3, 1, 4, 1, (3, 1), 5), pool("S2", "winners", 3, 2, 3, 1, (3, 2), 6),
+          *[pool(f"L4-{k}", "losers", 4, w, l, 1, (3, 0), 7) for k, (w, l) in enumerate(((5, 9), (6, 10), (7, 12), (8, 11)))],
+          pool("L5a", "losers", 5, 5, 8, 1, (3, 1), 8), pool("L5b", "losers", 5, 6, 7, 1, (3, 0), 8),
+          pool("Q1", "losers", 6, 4, 6, 2, (1, 3), 9), pool("Q2", "losers", 6, 3, 5, 1, (3, 2), 10),
+          finals("F", "winners", 1, 1, 2, 1, (3, 1), 20), finals("LS", "losers", 1, 6, 3, 2, (2, 3), 21),
+          finals("LF", "losers", 2, 2, 3, 1, (3, 0), 22), finals("G", "grand", 1, 1, 2, 1, (3, 2), 23)]
 # figures.SIBLINGS rows: the event asked about, its 2v2, and another tournament's that week
 SIBLING_ROWS = [("e1", "Winter 2026 - 1v1", None, "2026-03-01", "1v1", "CM", None),
                 ("e2", "Winter 2026 - 2v2", None, "2026-03-01", "2v2", "CM", None),
@@ -285,6 +305,23 @@ class BracketTest(unittest.TestCase):
         b = Stub(bracket=FOUR).one_bracket(ONE)
         self.assertEqual((b["size"], b["winners_rounds"], b["losers_rounds"]),
                          (4, ["WINNERS FINAL"], ["ELIMINATION SEMI-FINAL", "ELIMINATION FINAL"]))
+        self.assertIn("decided earlier", b["scope"])
+
+    def test_a_top_4_final_is_joined_to_the_pool_that_fed_it(self):
+        b = Stub(bracket=POOLED).one_bracket(ONE)
+        self.assertEqual((b["size"], b["winners_rounds"], b["losers_rounds"][0]),
+                         (8, ["WINNERS SEMI-FINAL", "WINNERS FINAL"], "TOP 8 ELIMINATION"))
+        self.assertEqual(matches(b["winners"]), [["P1 3-1 P4", "P2 3-2 P3"], ["P1 3-1 P2"]])
+        self.assertEqual(matches(b["losers"]), [["P6 3-0 P7", "P5 3-1 P8"], ["P4 1-3 P6", "P3 3-2 P5"],
+                                                ["P6 2-3 P3"], ["P2 3-0 P3"]])
+        self.assertEqual(matches([b["grand"]]), [["P1 3-2 P2"]])
+        self.assertIn("the pool that fed its finals", b["scope"])
+        self.assertNotIn("decided earlier", b["scope"])
+
+    def test_a_top_4_final_fed_by_two_pools_stays_a_top_4(self):
+        two = [r[:1] + ("top16b",) + r[2:] if r[0] in ("L5a", "L5b", "Q1", "Q2") else r for r in POOLED]
+        b = Stub(bracket=two).one_bracket(ONE)
+        self.assertEqual((b["size"], b["winners_rounds"]), (4, ["WINNERS FINAL"]))
         self.assertIn("decided earlier", b["scope"])
 
     def test_no_bracket_without_a_top_8_6_or_4_or_its_rounds(self):
