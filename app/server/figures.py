@@ -102,6 +102,13 @@ BRACKET_SETS = (
 WINNERS_ROUNDS = ("WINNERS QUARTER-FINAL", "WINNERS SEMI-FINAL", "WINNERS FINAL")
 LOSERS_ROUNDS = ("TOP 8 ELIMINATION", "ELIMINATION QUARTER-FINAL", "ELIMINATION SEMI-FINAL", "ELIMINATION FINAL")
 GRAND_ROUNDS = ("GRAND FINAL", "GRAND FINAL RESET")
+# The tops a last bracket can be drawn from, by its last losers' rounds' sizes: a top 8, or a top 6 or 4 when an
+# earlier phase decided the places below (BCX 2024's 2v2: its top 8 played in pools, its last bracket a top 4)
+TOPS = ((8, [2, 2, 1, 1]), (6, [2, 1, 1]), (4, [1, 1]))
+# An event and the official events in the standard format held within a week of it (figures.sibling)
+SIBLINGS = ("SELECT event_id, tournament_name, event_name, start_date, mode, host, sgg_tournament_slug FROM v_events"
+            " WHERE is_official = 1 AND (event_id = ? OR (format = 'standard' AND status IS NULL AND abs(start_time -"
+            " (SELECT start_time FROM events WHERE event_id = ?)) <= 7 * 86400))")
 ROOT = Path(__file__).resolve().parent.parent.parent
 # A player's latest official results, for the lifetime card's recent placements: newest first, at most RECENT a mode.
 RECENT = 5
@@ -383,11 +390,29 @@ class Cards:
                 "scope": "The event's 1v1 sets in which both players placed top 8, by date as recorded. Not bracket"
                          " order: the data has no rounds."}
 
-    def bracket(self, event):
-        """An event's top 8 as a bracket: the last bracket it was played in (the one with its grand final), from the
-        winners' quarter-finals when that bracket has four, else their semi-finals, and the last four losers' rounds,
-        of 2, 2, 1 and 1 sets. Each round is ordered by who went on, so a set sits beside the sets it came from. None
-        for an event with no such bracket, or a database built before sets kept their rounds."""
+    def bracket(self, events, initial=None):
+        """The bracket card for an answer about one event, or about one tournament's 1v1 and 2v2 events (events: as
+        event_about gives them): each mode's bracket (one_bracket), so the page can switch between them. For an answer
+        about one event, the same tournament's other mode is added when it has a bracket (sibling); the card opens on
+        initial, the mode asked. None when the asked event, or every event, has no bracket."""
+        events = list(events)
+        asked = [self.one_bracket(e) for e in events]
+        if not any(asked) or (len(events) == 1 and not asked[0]):
+            return None
+        if len(events) == 1:
+            other = self.sibling(events[0])
+            asked.append(self.one_bracket(other) if other else None)
+        brackets = sorted((b for b in asked if b), key=lambda b: b["mode"])
+        modes = [b["mode"] for b in brackets]
+        return {"kind": "bracket", "brackets": brackets, "initial": initial if initial in modes else modes[0]}
+
+    def one_bracket(self, event):
+        """One event's last bracket (the one with its grand final) from its top 8 down, as a bracket: the last four
+        losers' rounds when they hold 2, 2, 1 and 1 sets, and the winners' rounds that lead to the same places, from
+        their quarter-finals when the bracket has four there; or the top 6 (2, 1, 1) or top 4 (1, 1) an event's last
+        bracket was, when an earlier phase decided the places below. Each round is ordered by who went on, so a set
+        sits beside the sets it came from. None for an event with no such bracket, or a database built before sets
+        kept their rounds."""
         try:
             rows = self.query(BRACKET_SETS, (event["event_id"],))
         except sqlite3.OperationalError:  # no round columns: eval-v1
@@ -407,14 +432,17 @@ class Cards:
                     for n in numbers]
         winners, losers = rounds("winners"), rounds("losers")
         finals = sorted((s for s in mine if s["side"] == "grand"), key=lambda s: (s["round"] or 0, s["start"]))
-        if [len(r) for r in winners[-2:]] != [2, 1] or [len(r) for r in losers[-4:]] != [2, 2, 1, 1] or len(finals) > 2:
+        size = next((n for n, tail in TOPS if [len(r) for r in losers[-len(tail):]] == tail), None)
+        if size is None or not winners or len(winners[-1]) != 1 or len(finals) > 2:
             return None
-        winners = winners[-3:] if len(winners) >= 3 and len(winners[-3]) == 4 else winners[-2:]
-        losers = losers[-4:]
-        for k in range(len(winners) - 2, -1, -1):  # each round in the order its winners went on
-            winners[k] = went_on(winners[k], winners[k + 1])
-        for k in range(len(losers) - 2, -1, -1):
-            losers[k] = went_on(losers[k], losers[k + 1])
+        losers = losers[-len(dict(TOPS)[size]):]
+        keep, most = 1, 4 if size == 8 else 2  # the winners' rounds that lead to the same places
+        while keep < len(winners) and len(winners[-keep - 1]) == 2 * len(winners[-keep]) <= most:
+            keep += 1
+        winners = winners[-keep:]
+        for side in (winners, losers):
+            for k in range(len(side) - 2, -1, -1):  # each round in the order its winners went on
+                side[k] = went_on(side[k], side[k + 1])
         ids = sorted({i for s in mine for side in s["players"] for i in side})
         name = {i: untagged(n) for i, n in zip(ids, self.names(ids))}  # the broadcast names a player without a tag
 
@@ -427,14 +455,31 @@ class Cards:
                 sides.append({"name": " & ".join(name.get(i, str(i)) for i in s["players"][k]) or "?",
                               "player_ids": s["players"][k], "score": text})
             return {"sides": sides, "winner": (s["winner"] - 1) if s["winner"] in (1, 2) else None}
-        mode = "2v2" if any(len(side) > 1 for s in mine for side in s["players"]) else "1v1"
-        return {"kind": "bracket", "event": event.get("name"), "date": event.get("date"), "mode": mode,
+        mode = event.get("mode") or ("2v2" if any(len(side) > 1 for s in mine for side in s["players"]) else "1v1")
+        earlier = "" if size == 8 else f" Its last bracket was its top {size}: the places below were decided earlier."
+        return {"event": event.get("name"), "date": event.get("date"), "mode": mode, "size": size,
                 "image": self.images.url(event["event_id"]),
                 "winners": [[shown(s) for s in r] for r in winners], "winners_rounds": list(WINNERS_ROUNDS[-len(winners):]),
-                "losers": [[shown(s) for s in r] for r in losers], "losers_rounds": list(LOSERS_ROUNDS),
+                "losers": [[shown(s) for s in r] for r in losers], "losers_rounds": list(LOSERS_ROUNDS[-len(losers):]),
                 "grand": [shown(s) for s in finals], "grand_rounds": list(GRAND_ROUNDS[:len(finals)]),
-                "scope": "The top 8 of the event's last bracket, as played: the winners' side above, the elimination"
-                         " side below, scores in games."}
+                "scope": f"The top {size} of the event's last bracket, as played: the winners' side above, the"
+                         f" elimination side below, scores in games.{earlier}"}
+
+    def sibling(self, event):
+        """The same tournament's event in the other mode, as event_about gives it, or None: a start.gg tournament's
+        other event, or the Challengermode tournament named the same but for its mode, held within a week, in the
+        standard format (never its crew battle or 3v3)."""
+        rows = self.query(SIBLINGS, (event["event_id"], event["event_id"]))
+        mine = next((r for r in rows if r[0] == event["event_id"]), None)
+        if mine is None:
+            return None
+        for r in rows:
+            if r[0] == mine[0] or r[4] == mine[4] or r[5] != mine[5]:
+                continue
+            same = r[6] == mine[6] if mine[5] == "SGG" else unmoded(r[1]) == unmoded(mine[1])
+            if same:
+                return {"event_id": r[0], "name": f"{r[1]} / {r[2]}" if r[2] else r[1], "date": r[3], "mode": r[4]}
+        return None
 
     def team(self, player_id, partner_id):
         """One partnership: each partner's lifetime figures, and their results together from team_results."""
@@ -557,7 +602,7 @@ class Cards:
             rows = [dict(zip(events["columns"], r)) for r in (events.get("rows") or [])] if events else []
             if len(rows) == 1 and not rows[0]["status"]:
                 about = event_about(rows[0])
-                drawn = self.bracket(about)
+                drawn = self.bracket([about], about["mode"])
                 if drawn:
                     cards.append(drawn)
                 elif rows[0]["mode"] == "1v1":
@@ -566,8 +611,10 @@ class Cards:
                     cards.extend(self.final(about))
                 break
             if sorted(r["mode"] for r in rows) == ["1v1", "2v2"] and not any(r["status"] for r in rows):
-                # one tournament's 1v1 and 2v2 events ("bcx 2026"): each one's bracket, the 1v1 first
-                cards.extend(b for b in (self.bracket(event_about(r)) for r in sorted(rows, key=lambda r: r["mode"])) if b)
+                # one tournament's 1v1 and 2v2 events ("bcx 2026"): one card with both brackets, opening on the 1v1
+                drawn = self.bracket([event_about(r) for r in rows], "1v1")
+                if drawn:
+                    cards.append(drawn)
                 break
         board = self.board(trace)
         if board and not any(c["kind"] in ("lifetime", "comparison", "team", "teams") for c in cards):
@@ -589,7 +636,12 @@ class Cards:
 
 def event_about(row):
     """An event_results events row as the cards name an event."""
-    return {"event_id": row["event_id"], "name": row.get("event"), "date": row.get("date")}
+    return {"event_id": row["event_id"], "name": row.get("event"), "date": row.get("date"), "mode": row.get("mode")}
+
+
+def unmoded(name):
+    """A Challengermode tournament's name without its mode: "BCX 2026 - 2v2" is "bcx 2026"."""
+    return re.sub(r"\s*-\s*(1v1|2v2)\s*$", "", name or "", flags=re.I).strip().lower()
 
 
 def untagged(name):
@@ -695,13 +747,17 @@ def card_summary(card):
                     f" {t['medals']} medals, {t['top8s']} top 8s, best placement {t['best']}")
         return f"A partnership card: {together}; with the lifetime figures of {player_summary(a)}; and of {player_summary(b)}."
     if kind == "bracket":
-        played = [(label, s) for labels, sets in ((card["winners_rounds"], card["winners"]),
-                                                  (card["losers_rounds"], card["losers"]), (card["grand_rounds"],
-                                                                                            [[s] for s in card["grand"]]))
-                  for label, r in zip(labels, sets) for s in r]
-        listed = "; ".join(f"{label.lower()}: {s['sides'][0]['name']} {s['sides'][0]['score']}-{s['sides'][1]['score']}"
-                           f" {s['sides'][1]['name']}" for label, s in played)
-        return f"A bracket of the top 8 at {card.get('event') or 'the event'}: {listed}."
+        parts = []
+        for b in card["brackets"]:
+            played = [(label, s) for labels, sets in ((b["winners_rounds"], b["winners"]), (b["losers_rounds"], b["losers"]),
+                                                      (b["grand_rounds"], [[s] for s in b["grand"]]))
+                      for label, r in zip(labels, sets) for s in r]
+            listed = "; ".join(f"{label.lower()}: {s['sides'][0]['name']} {s['sides'][0]['score']}-{s['sides'][1]['score']}"
+                               f" {s['sides'][1]['name']}" for label, s in played)
+            parts.append(f"{b['mode']}, the top {b['size']} at {b.get('event') or 'the event'}: {listed}")
+        shown = f", opening on {card['initial']}, a switch for {' and '.join(b['mode'] for b in card['brackets'])}" \
+            if len(card["brackets"]) > 1 else ""
+        return f"A bracket card{shown}. " + ". ".join(parts) + "."
     if kind == "sets":
         sets, total = card.get("sets"), card.get("total")
         where = f" at {card['event']}" if card.get("event") else ""

@@ -81,11 +81,15 @@ CARD_TOOLS = [
                    "list": {"type": "string", "enum": ["rank_players", "power_rankings", "event_results", "rank_pairs"]},
                    "arguments": {"type": "object", "description": "the list tool's own arguments"}},
                    "required": ["list", "arguments"]}),
-    types.Tool(name="bracket_card", description="One official event's top 8 as a bracket image: the winners' side, the"
+    types.Tool(name="bracket_card", description="An official event's top 8 as a bracket image: the winners' side, the"
                " elimination side and the grand final, each match with its score in games, from the last bracket the"
-               " event was played in. event: the event's name as resolve_event takes it (one event, a mode included,"
-               " such as 'winter championship na 2026 2v2'). Returns the image and a line of what it shows.",
-               inputSchema={"type": "object", "properties": {"event": {"type": "string"}}, "required": ["event"]}),
+               " event was played in (its top 4 or 6 when an earlier phase decided the places below). event: the"
+               " event's name as resolve_event takes it, with or without a mode ('bcx 2024', 'winter championship na"
+               " 2026 2v2'). Returns an image for each mode the tournament has, or only mode's, and a line of what"
+               " they show.",
+               inputSchema={"type": "object", "properties": {
+                   "event": {"type": "string"}, "mode": {"type": "string", "enum": ["1v1", "2v2"]}},
+                   "required": ["event"]}),
 ]
 
 
@@ -181,19 +185,25 @@ def build(path, base_url, earnings_sources=("Stats API",), tools=None):
                 out = await anyio.to_thread.run_sync(tools.call, "event_results", {"event": arguments["event"], "top": 8})
                 found = figures.table_with(out, "event_id", "mode", "status") if "error" not in out else None
                 rows = [dict(zip(found["columns"], r)) for r in found.get("rows") or []] if found else []
-                if len(rows) != 1:
+                pair = sorted(r["mode"] for r in rows) == ["1v1", "2v2"]  # one tournament's two events
+                if len(rows) != 1 and not pair:
                     return [types.TextContent(type="text", text=json.dumps(out, ensure_ascii=False, default=str)
-                                              if "error" in out else f"The name means {len(rows)} events: give one, with"
-                                              " its year, region and mode (resolve_event lists them).")]
-                if rows[0]["status"]:
-                    return [types.TextContent(type="text", text=f"No bracket: the event's status is {rows[0]['status']}"
-                                              " (a cancelled event wasn't held).")]
-                about = {"event_id": rows[0]["event_id"], "name": rows[0].get("event"), "date": rows[0].get("date")}
-                card = await anyio.to_thread.run_sync(cards.bracket, about)
+                                              if "error" in out else f"The name means {len(rows)} events: give one"
+                                              " tournament, with its year and region (resolve_event lists them).")]
+                if any(r["status"] for r in rows):
+                    return [types.TextContent(type="text", text="No bracket: the event's status is"
+                                              f" {next(r['status'] for r in rows if r['status'])} (a cancelled event"
+                                              " wasn't held).")]
+                abouts, mode = [figures.event_about(r) for r in rows], arguments.get("mode")
+                card = await anyio.to_thread.run_sync(cards.bracket, abouts, mode or abouts[0]["mode"])
                 if card is None:
-                    return [types.TextContent(type="text", text="No bracket for this event: the data has no whole top 8"
-                                              " in the last bracket it was played in.")]
-                return await images([card])
+                    return [types.TextContent(type="text", text="No bracket for this event: the data has no top 8, 6"
+                                              " or 4 in the last bracket it was played in.")]
+                card["background"] = random.choice(BACKGROUNDS)
+                modes = [b["mode"] for b in card["brackets"]]
+                drawn = [types.ImageContent(type="image", data=await renderer.draw(card, m), mimeType="image/jpeg")
+                         for m in ([mode] if mode in modes else modes)]
+                return drawn + [types.TextContent(type="text", text=figures.summary([card]))]
             if name == "teams_card":
                 found = await anyio.to_thread.run_sync(
                     cards.teams, (int(arguments["player_id"]), int(arguments["partner_id"])),

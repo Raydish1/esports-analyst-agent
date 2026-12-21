@@ -22,7 +22,7 @@
         : card.kind === "head_to_head" || card.kind === "comparison" ? headToHeadFrame(card, mode || "1v1 and 2v2")
         : card.kind === "team" || card.kind === "teams" ? teamsFrame(card, mode || "2v2")
         : card.kind === "leaderboard" ? leaderboardFrame(card)
-        : card.kind === "bracket" ? bracketFrame(card).frame
+        : card.kind === "bracket" ? bracketFrame(card, mode).frame
         : setsFrame(card).frame;
       document.getElementById("out").replaceChildren(frame);
       await document.fonts.ready;

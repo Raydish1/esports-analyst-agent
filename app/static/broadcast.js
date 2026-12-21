@@ -665,8 +665,8 @@ export function leaderboardFrame(card) {
 const BRACKET = {
   cols: [134, 470, 808, 1139], w: 272, h: 85, tile: 46, title: 1000,
   winners: { 4: [128, 261, 396, 528], 2: [195, 462], 1: [329] },
-  grand: [329, 449],
-  losers: [[761, 928], [761, 928], [846], [846]],
+  grand: [329, 462],
+  losers: { 2: [761, 928], 1: [846] },
 };
 
 function fitName(name) {
@@ -704,17 +704,23 @@ function bracketLine(svg, x1, y1, x2, y2) {
   svg.append(path);
 }
 
-export function bracketFrame(card) {
+// card: the bracket card (figures.bracket), with a bracket per mode; mode picks one (default: the one it opens on).
+export function bracketFrame(card, mode) {
+  const brackets = card.brackets || [card];
+  const b = brackets.find((x) => x.mode === mode) || brackets.find((x) => x.mode === card.initial) || brackets[0];
   const frame = el("div", "bc-frame bc-bracket");
   backdrop(frame, card);
   frame.setAttribute("role", "img");
-  frame.setAttribute("aria-label", `${card.event || "The event"}: its top 8 as a bracket`);
+  frame.setAttribute("aria-label", `${b.event || "The event"}: its top ${b.size || 8} as a bracket`);
   const lines = document.createElementNS(SVG, "svg");
   lines.setAttribute("class", "bc-shapes bc-blines");
   lines.setAttribute("viewBox", "0 0 1920 1080");
   lines.setAttribute("aria-hidden", "true");
   frame.append(lines);
-  const { cols, w, h } = BRACKET;
+  const { w, h } = BRACKET;
+  // A bracket with fewer rounds (a top 6 or 4) is centred where a top 8's four columns would be.
+  const leftmost = Math.min(3 - b.winners.length, 4 - b.losers.length);
+  const cols = BRACKET.cols.map((x) => x + Math.round((BRACKET.cols[0] - BRACKET.cols[leftmost]) / 2));
   const middle = (top) => top + h / 2;
   const label = (textValue, col, top) => {
     const node = text("bc-blabel", textValue);
@@ -724,53 +730,58 @@ export function bracketFrame(card) {
   };
 
   // The winners' side: its rounds end in the third column, the grand final in the fourth.
-  const first = 3 - card.winners.length;
-  card.winners.forEach((round, r) => {
+  const first = 3 - b.winners.length;
+  b.winners.forEach((round, r) => {
     const col = first + r;
     const tops = BRACKET.winners[round.length] || BRACKET.winners[1];
-    label(card.winners_rounds[r], col, tops[0]);
+    label(b.winners_rounds[r], col, tops[0]);
     round.forEach((s, i) => {
       frame.append(matchBox(s, cols[col], tops[i]));
-      const next = card.winners[r + 1];
+      const next = b.winners[r + 1];
       if (next) {
         const nextTops = BRACKET.winners[next.length] || BRACKET.winners[1];
         bracketLine(lines, cols[col] + w, middle(tops[i]), cols[col + 1], middle(nextTops[Math.floor(i / 2)]));
-      } else if (card.grand.length) {
+      } else if (b.grand.length) {
         bracketLine(lines, cols[col] + w, middle(tops[i]), cols[3], middle(BRACKET.grand[0]));
       }
     });
   });
-  card.grand.forEach((s, i) => {
-    label(card.grand_rounds[i], 3, BRACKET.grand[i]);
+  b.grand.forEach((s, i) => {
+    label(b.grand_rounds[i], 3, BRACKET.grand[i]);
     frame.append(matchBox(s, cols[3], BRACKET.grand[i]));
   });
 
-  // The elimination side: its first two rounds side by side, then one match a round.
-  card.losers.forEach((round, r) => {
-    const tops = BRACKET.losers[r];
-    label(card.losers_rounds[r], r, tops[0]);
+  // The elimination side, ending in the fourth column: a round of two side by side with the next, a round of one
+  // between them.
+  const firstLosers = 4 - b.losers.length;
+  b.losers.forEach((round, r) => {
+    const col = firstLosers + r;
+    const tops = BRACKET.losers[round.length] || BRACKET.losers[1];
+    label(b.losers_rounds[r], col, tops[0]);
     round.forEach((s, i) => {
-      frame.append(matchBox(s, cols[r], tops[i]));
-      if (card.losers[r + 1]) {
-        bracketLine(lines, cols[r] + w, middle(tops[i]), cols[r + 1], middle(BRACKET.losers[r + 1][Math.min(i, BRACKET.losers[r + 1].length - 1)]));
+      frame.append(matchBox(s, cols[col], tops[i]));
+      const next = b.losers[r + 1];
+      if (next) {
+        const nextTops = BRACKET.losers[next.length] || BRACKET.losers[1];
+        bracketLine(lines, cols[col] + w, middle(tops[i]), cols[col + 1], middle(nextTops[Math.min(i, nextTops.length - 1)]));
       }
     });
   });
 
   // The title, the event's logo (or its badge) beside it.
   const title = el("p", "bc-t bc-btitle bc-heavy");
-  title.append(el("span", "bc-btitle-event", `${shortEvent(card.event)} ${card.mode === "2v2" ? "DOUBLES" : "SINGLES"} `.toUpperCase()),
-    el("span", "bc-btitle-top", "TOP 8"));
+  title.append(el("span", "bc-btitle-event", `${shortEvent(b.event)} ${b.mode === "2v2" ? "DOUBLES" : "SINGLES"} `.toUpperCase()),
+    el("span", "bc-btitle-top", `TOP ${b.size || 8}`));
   frame.append(title);
   const logo = el("div", "bc-blogo");
-  if (card.image) {
+  if (b.image) {
     const img = el("img");
-    img.src = card.image;
-    img.alt = card.event || "";
-    img.addEventListener("error", () => img.replaceWith(badge(card.event, card.date)));
+    img.src = b.image;
+    img.alt = b.event || "";
+    img.addEventListener("error", () => img.replaceWith(badge(b.event, b.date)));
     logo.append(img);
   } else {
-    logo.append(badge(card.event, card.date));
+    logo.append(badge(b.event, b.date));
   }
   frame.append(logo);
   return { frame: squeezeWords(frame), width: 1920 };

@@ -41,10 +41,10 @@ class NoLegends:
 class Stub(figures.Cards):
     """Cards with canned template results and earnings, recording what it was asked."""
 
-    def __init__(self, earnings=True, players=PLAYERS, h2h=None, sets=(), bracket=()):
+    def __init__(self, earnings=True, players=PLAYERS, h2h=None, sets=(), bracket=(), siblings=()):
         super().__init__(tools=None, earnings=earnings, legends=NoLegends())
         self.players, self.h2h, self.sets, self.asked, self.queried = players, h2h, list(sets), [], []
-        self.bracket_rows = bracket
+        self.bracket_rows, self.siblings = bracket, list(siblings)
 
     def call(self, name, args):
         self.asked.append((name, args))
@@ -62,6 +62,8 @@ class Stub(figures.Cards):
             if isinstance(self.bracket_rows, Exception):
                 raise self.bracket_rows
             return list(self.bracket_rows)
+        if sql == figures.SIBLINGS:
+            return self.siblings
         if sql.startswith("SELECT player_id, name FROM players"):
             return [(i, f"P{i}") for i in params]
         return EARNED.get(params[0], []) if sql == figures.EARNINGS else self.sets
@@ -241,39 +243,69 @@ def matches(rounds):
             for r in rounds]
 
 
+# The finals of a top 4: a last bracket whose places below were decided earlier (BCX 2024's 2v2)
+FOUR = [bset("F", "winners", 1, 1, 2, 1, (3, 1), 1), bset("G", "grand", 2, 1, 3, 1, (3, 0), 9),
+        bset("LS", "losers", 3, 4, 2, 2, (0, 3), 2), bset("LF", "losers", 4, 2, 3, 2, (2, 3), 3)]
+ONE = {"event_id": "e1", "name": "Winter 2026 - 1v1", "date": "2026-03-01", "mode": "1v1"}
+# figures.SIBLINGS rows: the event asked about, its 2v2, and another tournament's that week
+SIBLING_ROWS = [("e1", "Winter 2026 - 1v1", None, "2026-03-01", "1v1", "CM", None),
+                ("e2", "Winter 2026 - 2v2", None, "2026-03-01", "2v2", "CM", None),
+                ("e3", "Summer 2026 - 2v2", None, "2026-03-02", "2v2", "CM", None)]
+
+
+def matches(rounds):
+    return [[f"{s['sides'][0]['name']} {s['sides'][0]['score']}-{s['sides'][1]['score']} {s['sides'][1]['name']}" for s in r]
+            for r in rounds]
+
+
 class BracketTest(unittest.TestCase):
     def test_a_top_8_in_bracket_order_with_the_rounds_it_was_played_in(self):
-        card = Stub(bracket=EIGHT).bracket({"event_id": "e", "name": "Winter 2026 - 1v1", "date": "2026-03-01"})
-        self.assertEqual(card["winners_rounds"], ["WINNERS QUARTER-FINAL", "WINNERS SEMI-FINAL", "WINNERS FINAL"])
-        self.assertEqual(matches(card["winners"]), [["P1 3-0 P8", "P4 1-3 P5", "P2 3-2 P7", "P3 3-0 P6"],
-                                                    ["P1 1-3 P5", "P2 0-3 P3"], ["P5 1-3 P3"]])
-        self.assertEqual(matches(card["losers"]), [["P8 1-3 P7", "P4 0-3 P6"], ["P1 3-0 P7", "P2 2-3 P6"],
-                                                   ["P1 3-1 P6"], ["P5 3-2 P1"]])  # round 12 isn't the top 8's
-        self.assertEqual((matches([card["grand"]]), card["grand_rounds"], card["mode"]), ([["P3 3-1 P5"]], ["GRAND FINAL"], "1v1"))
-        self.assertIn("P5 3-2 P1", figures.summary([card]))
+        b = Stub(bracket=EIGHT).one_bracket(ONE)
+        self.assertEqual((b["size"], b["winners_rounds"]), (8, ["WINNERS QUARTER-FINAL", "WINNERS SEMI-FINAL", "WINNERS FINAL"]))
+        self.assertEqual(matches(b["winners"]), [["P1 3-0 P8", "P4 1-3 P5", "P2 3-2 P7", "P3 3-0 P6"],
+                                                 ["P1 1-3 P5", "P2 0-3 P3"], ["P5 1-3 P3"]])
+        self.assertEqual(matches(b["losers"]), [["P8 1-3 P7", "P4 0-3 P6"], ["P1 3-0 P7", "P2 2-3 P6"],
+                                                ["P1 3-1 P6"], ["P5 3-2 P1"]])  # round 12 isn't the top 8's
+        self.assertEqual((matches([b["grand"]]), b["grand_rounds"], b["mode"]), ([["P3 3-1 P5"]], ["GRAND FINAL"], "1v1"))
 
     def test_a_top_8_that_began_with_four_in_winners_starts_at_their_semi_finals(self):
-        four = [r for r in EIGHT if r[0] not in "ABCD"]
-        card = Stub(bracket=four).bracket({"event_id": "e", "name": "x", "date": None})
-        self.assertEqual((card["winners_rounds"], len(card["winners"][0])), (["WINNERS SEMI-FINAL", "WINNERS FINAL"], 2))
+        b = Stub(bracket=[r for r in EIGHT if r[0] not in "ABCD"]).one_bracket(ONE)
+        self.assertEqual((b["winners_rounds"], len(b["winners"][0])), (["WINNERS SEMI-FINAL", "WINNERS FINAL"], 2))
 
-    def test_no_bracket_without_a_whole_top_8_or_its_rounds(self):
+    def test_a_last_bracket_that_was_a_top_4_is_drawn_as_one(self):
+        b = Stub(bracket=FOUR).one_bracket(ONE)
+        self.assertEqual((b["size"], b["winners_rounds"], b["losers_rounds"]),
+                         (4, ["WINNERS FINAL"], ["ELIMINATION SEMI-FINAL", "ELIMINATION FINAL"]))
+        self.assertIn("decided earlier", b["scope"])
+
+    def test_no_bracket_without_a_top_8_6_or_4_or_its_rounds(self):
         for rows in ([r for r in EIGHT if r[0] != "LS"], [r for r in EIGHT if r[2] != "grand"],
                      sqlite3.OperationalError("no such column: m.bracket_group")):  # eval-v1: no rounds kept
-            self.assertIsNone(Stub(bracket=rows).bracket({"event_id": "e", "name": "x", "date": None}))
+            self.assertIsNone(Stub(bracket=rows).one_bracket(ONE))
+
+    def test_one_event_gets_its_other_mode_too_opening_on_the_mode_asked(self):
+        card = Stub(bracket=EIGHT, siblings=SIBLING_ROWS).bracket([ONE], "1v1")
+        self.assertEqual([(b["mode"], b["event"]) for b in card["brackets"]], [("1v1", "Winter 2026 - 1v1"),
+                                                                               ("2v2", "Winter 2026 - 2v2")])
+        self.assertEqual(card["initial"], "1v1")
+        self.assertIn("a switch for 1v1 and 2v2", figures.summary([card]))
+        self.assertIn("P5 3-2 P1", figures.summary([card]))
+        alone = Stub(bracket=EIGHT).bracket([ONE], "1v1")
+        self.assertEqual([b["mode"] for b in alone["brackets"]], ["1v1"])
 
     def test_an_event_with_a_bracket_gets_it_in_place_of_its_sets(self):
         (card,) = Stub(bracket=EIGHT).build(turn(event(["Winter 2026 / 1v1", "e", "2026-03-01", "1v1", None])))
-        self.assertEqual((card["kind"], card["event"]), ("bracket", "Winter 2026 / 1v1"))
+        self.assertEqual((card["kind"], card["brackets"][0]["event"]), ("bracket", "Winter 2026 / 1v1"))
 
-    def test_a_tournaments_1v1_and_2v2_events_each_get_their_bracket(self):
-        both = event(["BCX 2026 - 2v2", "e2", "2026-11-13", "2v2", None], ["BCX 2026 - 1v1", "e1", "2026-11-13", "1v1", None])
-        cards = Stub(bracket=EIGHT).build(turn(both))
-        self.assertEqual([(c["kind"], c["event"]) for c in cards], [("bracket", "BCX 2026 - 1v1"), ("bracket", "BCX 2026 - 2v2")])
+    def test_a_tournaments_1v1_and_2v2_events_get_one_card_with_both(self):
+        both = event(["BCX 2024 / 2v2", "e2", "2024-11-15", "2v2", None], ["BCX 2024 / 1v1", "e1", "2024-11-15", "1v1", None])
+        (card,) = Stub(bracket=EIGHT).build(turn(both))
+        self.assertEqual(([b["event"] for b in card["brackets"]], card["initial"]), (["BCX 2024 / 1v1", "BCX 2024 / 2v2"], "1v1"))
         self.assertEqual(Stub(bracket=EIGHT).build(turn(event(["a", "e1", "d", "1v1", None], ["b", "e2", "d", "1v1", None]))), [])
 
     def test_a_team_tag_is_left_out_of_a_name(self):
         self.assertEqual([figures.untagged(n) for n in ("IRIS | Shade", "Zen |", "a|b")], ["Shade", "Zen |", "a|b"])
+        self.assertEqual(figures.unmoded("BCX 2026 - 2v2"), "bcx 2026")
 
 
 class TeamStub(Stub):

@@ -27,11 +27,11 @@ function earningsNote(e) {
   return `Career, all modes · ${e.source}, as of ${e.as_of}`;
 }
 
-function modeSwitch(onPick, initial = MODES[0][0]) {
+function modeSwitch(onPick, initial = MODES[0][0], options = MODES) {
   const group = el("div", "mode-switch");
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Mode");
-  for (const [key, label] of MODES) {
+  for (const [key, label] of options) {
     const b = el("button", null, label);
     b.type = "button";
     b.setAttribute("aria-pressed", String(key === initial));
@@ -171,28 +171,42 @@ function leaderboard(card) {
   return node;
 }
 
-// An event's top 8 as a bracket, and its matches as a list, round by round, for reading without the picture.
+// An event's top 8 as a bracket, a switch between its 1v1 and 2v2 brackets when the card has both, and the shown
+// bracket's matches as a list, round by round, for reading without the picture.
 function bracket(card) {
   const node = el("section", "stat-card broadcast");
   const holder = el("div", "bc-holder");
-  const { frame } = bracketFrame(card);
-  holder.append(scaled(frame));
-  const fit = () => fitBracket(frame);  // once it's on the page with its fonts, and again if it was laid out earlier
+  const scope = el("div");
+  const details = el("div");
+  let frame = null;
+  const fit = () => frame && fitBracket(frame);  // once it's on the page with its fonts, and again on each layout
   new ResizeObserver(fit).observe(holder);
-  fontsReady.then(fit);
-  const list = el("details", "set-details");
-  list.append(el("summary", null, "The top 8's matches as a list"));
-  const ol = el("ol", "set-list");
-  const rounds = [[card.winners_rounds, card.winners], [card.losers_rounds, card.losers],
-    [card.grand_rounds, card.grand.map((s) => [s])]];
-  for (const [labels, sets] of rounds) {
-    sets.forEach((round, r) => round.forEach((s) => {
-      const [a, b] = s.sides;
-      ol.append(el("li", null, `${labels[r][0]}${labels[r].slice(1).toLowerCase()}: ${a.name} ${a.score}–${b.score} ${b.name}`));
-    }));
+  const draw = (mode) => {
+    const shown = card.brackets.find((x) => x.mode === mode) || card.brackets[0];
+    ({ frame } = bracketFrame(card, shown.mode));
+    holder.replaceChildren(scaled(frame));
+    fontsReady.then(fit);
+    scope.replaceChildren(scopeBox(shown.scope));
+    const list = el("details", "set-details");
+    list.append(el("summary", null, `The top ${shown.size}'s matches as a list`));
+    const ol = el("ol", "set-list");
+    const rounds = [[shown.winners_rounds, shown.winners], [shown.losers_rounds, shown.losers],
+      [shown.grand_rounds, shown.grand.map((s) => [s])]];
+    for (const [labels, sets] of rounds) {
+      sets.forEach((round, r) => round.forEach((s) => {
+        const [a, b] = s.sides;
+        ol.append(el("li", null, `${labels[r][0]}${labels[r].slice(1).toLowerCase()}: ${a.name} ${a.score}–${b.score} ${b.name}`));
+      }));
+    }
+    list.append(ol);
+    details.replaceChildren(list);
+  };
+  draw(card.initial);
+  node.append(holder, scope);
+  if (card.brackets.length > 1) {
+    node.append(modeSwitch(draw, card.initial, card.brackets.map((x) => [x.mode, x.mode])));
   }
-  list.append(ol);
-  node.append(holder, scopeBox(card.scope), list);
+  node.append(details);
   return node;
 }
 
