@@ -69,6 +69,25 @@ class AppTest(Fixture):
         self.assertEqual(codes[2], 429)
         self.assertNotEqual(other, 429)
 
+    def test_a_question_the_queue_turns_away_doesnt_count_against_the_visitor(self):
+        class Quiet:
+            def ask(self, question, emit):
+                return {"type": "answer", "text": "ok"}
+        queue = workers.Worker(lambda **o: Quiet(), max_waiting=1)
+        source = runner.Replay(replay.Index([]), speed=0)
+        with patch.object(main.Limiter.__init__, "__defaults__", (2, 3600, None)):  # 2 questions an hour
+            client = TestClient(main.create_app(source, self.tools, worker=queue, examples=[],
+                                                static=Path(self.tmp.name) / "none", public=True))
+
+            def ask():
+                conversation = client.post("/api/conversations").json()["conversation_id"]
+                return client.post(f"/api/conversations/{conversation}/questions", json={"question": "q"},
+                                   headers={"Fly-Client-IP": "1.2.3.4"}).status_code
+            codes = [ask(), ask()]  # the second finds the queue full
+            queue.run_next()
+            codes.append(ask())
+        self.assertEqual(codes, [200, 503, 200])
+
     def test_the_limiter_forgets_after_its_window(self):
         now = [0.0]
         limiter = main.Limiter(most=1, window=60, clock=lambda: now[0])

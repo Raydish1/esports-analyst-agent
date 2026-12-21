@@ -18,7 +18,7 @@ import events
 import replay
 
 MAX_WAITING = 20
-CONVERSATIONS = 50
+CONVERSATIONS = 300  # a page opens one at its first question; the oldest idle one makes room past this
 IDLE_SECONDS = 30 * 60
 JOB_SECONDS = 10 * 60  # how long a finished job's events are kept for a page to read
 WORKERS = 4  # questions answered at once: two free models at 12 requests a minute take about 8 questions a minute

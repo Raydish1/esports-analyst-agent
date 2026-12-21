@@ -1351,9 +1351,16 @@ class Conversation:
         if not self.retriever:
             return None
         if mentions.asks(text):
-            found = self.retriever.retrieve(text)
-            self.log("  examples: " + (", ".join(f"{e['id']} {e['shape']} {e['similarity']:.2f}" for e in found["examples"])
-                                       or f"none at {found['threshold']} or more"))
+            try:
+                found = self.retriever.retrieve(text)
+            except Exception as e:  # noqa: BLE001  the embedding service failed or refused: the examples only help
+                found = {"threshold": retrieval.THRESHOLD, "candidates": 0, "examples": [],
+                         "skipped": f"retrieval failed ({type(e).__name__}), so the question went without examples"}
+                self.log(f"  examples: {found['skipped']}")
+            else:
+                self.log("  examples: " + (", ".join(f"{e['id']} {e['shape']} {e['similarity']:.2f}"
+                                                     for e in found["examples"])
+                                           or f"none at {found['threshold']} or more"))
         else:
             found = {"threshold": retrieval.THRESHOLD, "candidates": 0, "examples": [],
                      "skipped": "the message carries no question of its own"}

@@ -296,6 +296,7 @@ async function ask(question) {
   try {
     let job;
     try {
+      if (!state.conversation) await newConversation();  // opened at the first question, not on page load
       job = await api(`/api/conversations/${state.conversation}/questions`, body);
     } catch (error) {
       if (error.status !== 404) throw error;
@@ -332,7 +333,7 @@ async function restart() {
   state.results = 0;
   state.demoAsked = [];
   document.body.classList.remove("chatting");
-  if (!state.demo) await newConversation();
+  state.conversation = null;  // the next question opens a new one
   window.scrollTo({ top: 0, behavior: "smooth" });
   box.focus();
 }
@@ -411,7 +412,6 @@ async function init() {
       b.addEventListener("click", () => ask(q));
       suggest.append(b);
     }
-    await newConversation();
   } catch (error) {
     await offline();
   }

@@ -52,9 +52,6 @@ STATIC = HERE.parent / "static"
 KEEPALIVE = 15  # seconds between comments on a quiet stream, so proxies keep it open
 POLL_WAIT = 2  # seconds a poll waits for a new event before answering with none
 PER_VISITOR = 30  # public mode: questions a visitor may ask in an hour (by the address the tunnel reports)
-# public mode: questions every visitor together may ask in a day, so the free model's daily limit isn't spent by
-# one crowd or one person changing address (0: no cap). A repeated question costs no request (the reply cache).
-DAILY_QUESTIONS = int(os.environ.get("DAILY_QUESTIONS", "250"))
 # The example questions, one of each kind the page shows: a template's answer, a query's, suggestions, a follow-up,
 # an event that wasn't held. In replay mode only those with a recording are offered.
 EXAMPLES = [
@@ -101,6 +98,11 @@ class Limiter:
         self.asked[who] = recent + [now]
         return True
 
+    def refund(self, who):
+        """The last question allowed wasn't asked after all (the queue turned it away)."""
+        if self.asked.get(who):
+            self.asked[who].pop()
+
 
 def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, earnings=True, preview=False, cards=None,
                public=False, mcp=None):
@@ -111,7 +113,6 @@ def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, ear
     without a question, for rendering and comparing cards (app/dev/compare_card.py); off unless asked for."""
     cards = cards or figures.Cards(tools, earnings=earnings, sources=("Stats API",) if public else None)
     limiter = Limiter() if public else None
-    daily = Limiter(DAILY_QUESTIONS, 24 * 3600) if public and DAILY_QUESTIONS else None  # every visitor together
     worker = worker or workers.Worker(lambda **o: runner.Agent(tools, source, cards, **o),
                                       workers=int(os.environ.get("WORKERS") or workers.WORKERS)).start()
     models = source.choices() if hasattr(source, "choices") else []
@@ -143,22 +144,27 @@ def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, ear
 
     @app.post("/api/conversations/{conversation_id}/questions")
     def ask(conversation_id: str, body: Question, request: Request):
-        if limiter and not limiter.allow(visitor(request)):
+        # every free model's day is counted by the model pool (pool.py), which ends a question with "come back tomorrow"
+        # when all are used; a repeated question costs no request (the reply cache)
+        who = visitor(request)
+        if limiter and not limiter.allow(who):
             raise HTTPException(429, f"That's {PER_VISITOR} questions this hour, the most one visitor can ask. Try again later.")
-        if daily and not daily.allow("everyone"):
-            raise HTTPException(429, "Cortex has answered all the questions it can for today on its free model. Try"
-                                     " again tomorrow.")
         question = " ".join(body.question.split())
-        if not question:
-            raise HTTPException(422, "The question is empty.")
         try:
-            job = worker.submit(conversation_id, question, debug=body.debug)
-        except KeyError:
-            raise HTTPException(404, "This conversation has ended. Start a new one.")
-        except workers.Busy as e:
-            raise HTTPException(409, str(e))
-        except workers.Full as e:
-            raise HTTPException(503, str(e))
+            if not question:
+                raise HTTPException(422, "The question is empty.")
+            try:
+                job = worker.submit(conversation_id, question, debug=body.debug)
+            except KeyError:
+                raise HTTPException(404, "This conversation has ended. Start a new one.")
+            except workers.Busy as e:
+                raise HTTPException(409, str(e))
+            except workers.Full as e:
+                raise HTTPException(503, str(e))
+        except HTTPException:
+            if limiter:
+                limiter.refund(who)  # a question not asked doesn't count against the visitor's hour
+            raise
         return {"job_id": job.id, "position": job.position}
 
     @app.get("/api/jobs/{job_id}/poll")

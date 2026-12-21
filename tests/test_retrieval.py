@@ -4,6 +4,7 @@ import re
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agent"))
@@ -129,6 +130,17 @@ class ConversationTest(Fixture):
         conversation.ask("and in 1v1?")
         self.assertEqual(ask.sent[3][1], {"role": "user", "content": "Who has megd partnered with?"})  # the next question's history
         self.assertIn("Question: and in 1v1?", ask.sent[3][-1]["content"])
+
+    def test_a_failed_retrieval_sends_the_question_without_examples(self):
+        class Down:
+            def retrieve(self, text, *args, **kwargs):
+                raise urllib.error.URLError("RATE_LIMITED (minute): the embedding's limit")
+        ask = Scripted(reply("Glad to help."))
+        trace = react.Conversation(react.Tools(self.path), ask=ask, log=lambda *_: None, retriever=Down()).ask(
+            "who has the most 2v2 partners?")
+        self.assertEqual((ask.sent[0][-1]["content"], trace["outcome"]), ("who has the most 2v2 partners?", "answered"))
+        self.assertEqual(trace["examples"]["examples"], [])
+        self.assertIn("retrieval failed (URLError)", trace["examples"]["skipped"])
 
     def test_without_a_retriever_the_question_goes_alone(self):
         ask = Scripted(reply("Glad to help."))
