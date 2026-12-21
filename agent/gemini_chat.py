@@ -21,10 +21,13 @@ outcome ("request error ...") and the web app turns into a "busy, try again in a
 connection is retried with a backoff, then raised as a URLError too. A reply the API blocks for safety ends the
 question as refused (react.ending)."""
 
+import hashlib
 import json
 import os
 import re
+import threading
 import time
+from collections import OrderedDict
 import urllib.error
 import urllib.request
 
@@ -200,13 +203,49 @@ def reply(data):
     return out, parts
 
 
+class ReplyCache:
+    """The API's replies by request, shared by every conversation of a server, so an identical question costs no
+    request (the free tier's limits) and answers at once. A question asked again sends the same requests in the
+    same order (the same prompt, examples and tool results, at seed 0), so each of its steps is found here, and the
+    loop still runs the tools and keeps the conversation, so a follow-up works as after any answer. A new build
+    changes the tool results, so its questions miss. At most `size` replies, each for `ttl` seconds."""
+
+    def __init__(self, size=2000, ttl=12 * 3600, clock=time.monotonic):
+        self.size, self.ttl, self.clock = size, ttl, clock
+        self.replies, self.lock = OrderedDict(), threading.Lock()
+        self.hits = self.misses = 0
+
+    @staticmethod
+    def key(path, body):
+        return hashlib.sha256((path + json.dumps(body, sort_keys=True, ensure_ascii=False)).encode("utf-8")).hexdigest()
+
+    def get(self, key):
+        with self.lock:
+            found = self.replies.get(key)
+            if found is None or self.clock() - found[0] > self.ttl:
+                self.replies.pop(key, None)
+                self.misses += 1
+                return None
+            self.replies.move_to_end(key)
+            self.hits += 1
+            return json.loads(found[1])  # a copy: reply() changes the parts it keeps
+
+    def put(self, key, data):
+        with self.lock:
+            self.replies[key] = (self.clock(), json.dumps(data))
+            self.replies.move_to_end(key)
+            while len(self.replies) > self.size:
+                self.replies.popitem(last=False)
+
+
 class GeminiChat:
     """react.chat's stand-in on the Gemini API, called with the loop's history, model, think, seed and tools. It keeps
-    each reply's parts (kept) to send back unchanged; one per conversation. thinking_level: the API's thinkingLevel
+    each reply's parts (kept) to send back unchanged; one per conversation. cache: a ReplyCache shared by a server's
+    conversations, or None. thinking_level: the API's thinkingLevel
     (minimal, low, medium, high), or None for the model's default (GEMINI_THINKING_LEVEL)."""
 
-    def __init__(self, key=None, thinking_level=None, max_tokens=MAX_TOKENS, sleep=time.sleep, poster=post):
-        self.key, self.max_tokens, self.sleep, self.post = key, max_tokens, sleep, poster
+    def __init__(self, key=None, thinking_level=None, max_tokens=MAX_TOKENS, sleep=time.sleep, poster=post, cache=None):
+        self.key, self.max_tokens, self.sleep, self.post, self.cache = key, max_tokens, sleep, poster, cache
         self.thinking_level = thinking_level or os.environ.get("GEMINI_THINKING_LEVEL") or None
         self.kept = {}
 
@@ -226,8 +265,13 @@ class GeminiChat:
 
     def __call__(self, messages, model=MODEL, think=True, seed=0, tools=()):
         self.key = self.key or api_key()
-        data = self.post(f"models/{model}:generateContent", self.request(messages, think, seed, tools), self.key,
-                         sleep=self.sleep)
+        path, body = f"models/{model}:generateContent", self.request(messages, think, seed, tools)
+        key = self.cache.key(path, body) if self.cache is not None else None
+        data = self.cache.get(key) if key else None
+        if data is None:
+            data = self.post(path, body, self.key, sleep=self.sleep)
+            if key and (data.get("candidates") or [{}])[0].get("content"):  # never a blocked or empty reply
+                self.cache.put(key, data)
         out, parts = reply(data)
         if out["message"]["tool_calls"]:
             self.kept[out["message"]["tool_calls"][0]["id"]] = parts

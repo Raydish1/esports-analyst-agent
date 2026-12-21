@@ -136,6 +136,38 @@ class ErrorsTest(unittest.TestCase):
         self.assertIn("bad schema", str(caught.exception))
 
 
+class CacheTest(unittest.TestCase):
+    def test_the_same_question_again_sends_no_request(self):
+        call = {"functionCall": {"name": "resolve_player", "args": {"name": "b"}, "id": "c1"}, "thoughtSignature": "S"}
+        cache = gemini_chat.ReplyCache()
+        poster = Poster(api_reply(call), api_reply({"text": "Boomie."}))
+
+        def ask(chat):
+            history = [{"role": "user", "content": "who is b?"}]
+            out = chat(history, model="m", tools=TOOLS)
+            history += [{"role": "assistant", "content": "", "tool_calls": out["message"]["tool_calls"]},
+                        {"role": "tool", "tool_name": "resolve_player", "content": "{}"}]
+            return chat(history, model="m", tools=TOOLS)["message"]["content"]
+        self.assertEqual(ask(gemini_chat.GeminiChat(key="k", poster=poster, cache=cache)), "Boomie.")
+        self.assertEqual(ask(gemini_chat.GeminiChat(key="k", poster=poster, cache=cache)), "Boomie.")  # no reply left
+        self.assertEqual((len(poster.bodies), cache.hits, cache.misses), (2, 2, 2))
+
+    def test_old_replies_expire_and_the_size_is_capped(self):
+        now = [0]
+        cache = gemini_chat.ReplyCache(size=2, ttl=10, clock=lambda: now[0])
+        for k in "abc":
+            cache.put(k, {"v": k})
+        self.assertIsNone(cache.get("a"))
+        now[0] = 11
+        self.assertIsNone(cache.get("c"))
+
+    def test_a_blocked_reply_isnt_kept(self):
+        cache = gemini_chat.ReplyCache()
+        chat = gemini_chat.GeminiChat(key="k", poster=Poster({"promptFeedback": {"blockReason": "SAFETY"}}), cache=cache)
+        chat([{"role": "user", "content": "q"}], model="m")
+        self.assertEqual(len(cache.replies), 0)
+
+
 class EmbedTest(unittest.TestCase):
     def test_batches_of_100(self):
         seen = []

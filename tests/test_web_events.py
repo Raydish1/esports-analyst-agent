@@ -230,8 +230,22 @@ class AnswerTest(unittest.TestCase):
     def test_no_answer_says_why(self):
         out = events.answer({"answer": None, "outcome": "step limit", "steps": []})
         self.assertIn("ran out of steps", out["problem"])
-        self.assertIn("request error", events.answer({"outcome": "request error at step 1: refused", "steps": []})["problem"])
+        self.assertEqual(events.answer({"outcome": "request error at step 1: refused", "steps": []})["problem"], events.DOWN)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BusyTest(unittest.TestCase):
+    def test_a_rate_limit_says_busy_and_another_error_says_the_model_failed(self):
+        limited = {"outcome": "request error at step 2: <urlopen error RATE_LIMITED: the Gemini API's rate limit (x)>",
+                   "answer": None}
+        self.assertEqual(events.answer(limited)["problem"], events.BUSY)
+        self.assertEqual(events.answer({"outcome": "request error at step 1: RateLimitError: 429"})["problem"],
+                         events.BUSY)
+        failed = events.answer({"outcome": "request error at step 1: Gemini API 500: http://10.0.0.5 down"})
+        self.assertEqual(failed["problem"], events.DOWN)
+        self.assertNotIn("10.0.0.5", failed["problem"])
+        self.assertEqual(events.answer({"outcome": "step limit"})["problem"], events.NO_ANSWER["step limit"])
+

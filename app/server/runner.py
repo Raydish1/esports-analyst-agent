@@ -190,13 +190,14 @@ class Backend:
     make: Callable
     model: dict
     stream: Callable = None
+    disabled: str = None  # why the page shows it grayed out (a public site, the GPU off), or None: it can be picked
 
 
 class Live:
     """Live mode: the model server at OLLAMA_BASE_URL (react.chat), with ask.py's settings, and the retriever of worked
     examples (retrieval.Retriever, or None without examples). Transcripts go to folder/<start>-<n>.md and .jsonl.
-    backends: the models the page offers, by id, the first the default (default: react.MODEL on Ollama alone); a
-    conversation keeps the one it was opened with."""
+    backends: the models the page offers, by id, the first usable one the default (default: react.MODEL on Ollama
+    alone), and those it shows grayed out (Backend.disabled); a conversation keeps the one it was opened with."""
 
     mode = "live"
 
@@ -207,10 +208,14 @@ class Live:
         self.count = 0
 
     def choices(self):
-        return [{"id": key, "label": b.label} for key, b in self.backends.items()]
+        return [{"id": key, "label": b.label, **({"disabled": b.disabled} if b.disabled else {})}
+                for key, b in self.backends.items()]
+
+    def usable(self, backend):
+        return backend in self.backends and not self.backends[backend].disabled
 
     def state(self, backend=None):
-        key = backend if backend in self.backends else next(iter(self.backends))
+        key = backend if self.usable(backend) else next(k for k in self.backends if self.usable(k))
         chosen = self.backends[key]
         self.count += 1
         header = {**self.header, "model": chosen.model["model"], "backend": key}

@@ -79,12 +79,13 @@ def embedding():
     return "ollama" if os.environ.get("OLLAMA_BASE_URL", "").strip() else "gemini"
 
 
-def retriever(on, fail):
-    """The example retriever when examples are on, or None; fail(message) when it can't be made."""
+def retriever(on, fail, embed=None):
+    """The example retriever when examples are on, or None; fail(message) when it can't be made. embed: ollama or
+    gemini (default: embedding())."""
     if not on:
         return None
     import retrieval
-    if embedding() == "gemini":
+    if (embed or embedding()) == "gemini":
         import gemini_chat
         try:
             return retrieval.MemoryRetriever(gemini_chat.embed, gemini_chat.EMBED_MODEL, GEMINI_THRESHOLD,
@@ -95,12 +96,12 @@ def retriever(on, fail):
     return react.retriever_or_exit(True, fail)
 
 
-def retrieval_header(on):
+def retrieval_header(on, embed=None):
     """How a run retrieves examples, for its header."""
     if not on:
         return "off"
     import retrieval
-    if embedding() == "gemini":
+    if (embed or embedding()) == "gemini":
         import gemini_chat
         return {"model": gemini_chat.EMBED_MODEL, "store": "memory", "threshold": GEMINI_THRESHOLD, "k": retrieval.K,
                 "candidates": retrieval.CANDIDATES, "lambda": retrieval.LAMBDA, "bank": len(retrieval.load())}
@@ -108,17 +109,31 @@ def retrieval_header(on):
     return react.examples_header(True)
 
 
-def header(run_id, provider, title, examples_on, seed=0):
+def header(run_id, provider, title, examples_on, seed=0, embed=None):
     """What a session was made with, as react.run_header gives it, for a provider that may run without the Ollama
     server or the eval-v1 snapshot (the hosted server has neither): for Ollama, react.run_header itself, which also
     checks the server is reachable."""
     import react
     if provider.local:
-        return react.run_header(run_id, seeds=[seed], title=title, examples=retrieval_header(examples_on))
+        return react.run_header(run_id, seeds=[seed], title=title, examples=retrieval_header(examples_on, embed))
     chat = provider.make()
     return {"run": run_id, "title": title, "ollama": "not used", "model": provider.model["model"],
             "variant": provider.name, "think": provider.model.get("think", True), "seeds": [seed],
             "options": chat.describe() if hasattr(chat, "describe") else {}, "max_steps": react.MAX_STEPS,
             "sql_seconds": react.SQL_SECONDS, "token_budget": react.TOKEN_BUDGET,
             "snapshot": {"file": react.SNAPSHOT.relative_to(react.ROOT).as_posix()},  # a web app names its database
-            "retrieval": retrieval_header(examples_on)}
+            "retrieval": retrieval_header(examples_on, embed)}
+
+
+def ollama_up(timeout=4):
+    """Whether the Ollama server at OLLAMA_BASE_URL answers: the user's GPU, which is off at times."""
+    import json
+    import urllib.request
+    url = os.environ.get("OLLAMA_BASE_URL", "").strip().rstrip("/")
+    if not url:
+        return False
+    try:
+        with urllib.request.urlopen(url + "/api/version", timeout=timeout) as response:
+            return bool(json.load(response).get("version"))
+    except Exception:  # noqa: BLE001  unreachable, refused, timed out or not Ollama
+        return False

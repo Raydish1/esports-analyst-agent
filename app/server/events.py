@@ -389,13 +389,26 @@ def suggestion_reply(groups, chosen):
     return ", ".join(f"{g['options'][chosen[g['name']]]['reply']} for {g['name']}" for g in groups)
 
 
+BUSY = "Cortex is busy right now: its free model has hit its limit for the moment. Try again in a minute."
+DOWN = "The model didn't answer this time (its service had an error). Try again in a minute."
+
+
+def problem_for(outcome):
+    """What the page says for a question with no answer. A model's rate limit (gemini_chat.RATE_LIMITED, or the
+    Anthropic API's RateLimitError) is "busy, try again in a minute"; any other request error says the model's
+    service failed, without the error's text, which can name the server."""
+    if outcome.startswith("request error"):
+        return BUSY if "RATE_LIMITED" in outcome or "RateLimitError" in outcome else DOWN
+    return NO_ANSWER.get(outcome) or (f"No answer: {outcome}." if outcome else "No answer.")
+
+
 def answer(trace):
     """The answer event: the text, the notes, the suggestion buttons, and what it took."""
     outcome = trace.get("outcome") or ""
     text = trace.get("answer")
     problem = None
     if outcome not in ("answered", "suggestions"):
-        problem = NO_ANSWER.get(outcome) or (f"No answer: {outcome}." if outcome else "No answer.")
+        problem = problem_for(outcome)
     return redact({"type": "answer", "text": text, "outcome": outcome, "problem": problem, "notes": notes(trace),
                    "suggestions": suggestions(trace), "name_swaps": trace.get("name_swaps", []),
                    "steps": trace.get("steps_used"),

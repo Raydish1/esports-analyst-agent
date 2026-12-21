@@ -339,17 +339,21 @@ async function restart() {
 $("restart").addEventListener("click", restart);
 
 // Live mode with more than one model: a picker beside "New conversation". A conversation keeps the model it was
-// opened with, so picking another starts a new one.
+// opened with, so picking another starts a new one. A model the server can't use here (a public site, the GPU off)
+// is listed grayed out, with why, and can't be picked.
 function modelPicker(models) {
   const label = el("label", "model-pick");
   label.append(el("span", null, "Model"));
   const select = el("select");
   select.id = "model";
   for (const m of models) {
-    const option = el("option", null, m.label);
+    const option = el("option", null, m.disabled ? `${m.label} · ${m.disabled.toLowerCase()}` : m.label);
     option.value = m.id;
+    option.disabled = Boolean(m.disabled);
+    if (m.disabled) option.title = m.disabled;
     select.append(option);
   }
+  select.value = state.model;
   select.addEventListener("change", async () => {
     if (state.busy) { select.value = state.model; return; }
     state.model = select.value;
@@ -364,6 +368,18 @@ function modeBadge(models) {
   const badge = $("mode");
   const chosen = models.find((m) => m.id === state.model);
   badge.textContent = chosen && models.length > 1 ? `Live · ${chosen.label.replace(/ \(.*\)$/, "")}` : "Live";
+  freeNote(state.model === "gemini");
+}
+
+// Gemini's free tier lets Google use what it's sent to improve its products: said under the chat while it answers.
+function freeNote(on) {
+  let note = document.querySelector(".model-note");
+  if (!on) { note?.remove(); return; }
+  if (!note) {
+    note = el("p", "model-note", "Answers come from Google's Gemini (free tier). Google may use questions sent to it"
+      + " to improve its products, so don't type anything private.");
+    document.querySelector(".chat-foot").after(note);
+  }
 }
 
 async function init() {
@@ -383,8 +399,9 @@ async function init() {
     badge.classList.toggle("live", info.mode === "live");
     badge.hidden = false;
     if (info.mode === "live" && info.models?.length) {
-      state.model = info.models[0].id;
-      if (info.models.length > 1) { modelPicker(info.models); modeBadge(info.models); }
+      state.model = (info.models.find((m) => !m.disabled) || info.models[0]).id;
+      if (info.models.length > 1) modelPicker(info.models);
+      modeBadge(info.models);
     }
     const suggest = $("suggest");
     for (const q of info.examples.slice(0, SUGGESTIONS)) {

@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 import react  # noqa: E402
 import replay  # noqa: E402
+import events  # noqa: E402
 import runner  # noqa: E402
 from test_agent import Fixture, Scripted, reply  # noqa: E402  the tiny database and a scripted model
 
@@ -248,6 +249,19 @@ class LiveTest(Fixture):
         headers = [json.loads(p.read_text(encoding="utf-8")) for p in self.folder.glob("*.jsonl")]
         self.assertTrue(headers)
 
+    def test_a_grayed_out_model_is_shown_but_cant_be_opened(self):
+        backends = {"gemini": runner.Backend("gemini", lambda: Scripted(reply("from gemini")),
+                                             {"model": "g", "think": True, "seed": 0}),
+                    "qwen": runner.Backend("qwen", lambda: None, {"model": "q"}, disabled="Not available on the public site")}
+        source = runner.Live(None, HEADER, self.folder, backends=backends)
+        client = TestClient(main.create_app(source, self.tools, examples=["any question"], static=self.folder / "none"))
+        self.assertEqual(client.get("/api/info").json()["models"],
+                         [{"id": "gemini", "label": "gemini"},
+                          {"id": "qwen", "label": "qwen", "disabled": "Not available on the public site"}])
+        self.assertEqual(client.post("/api/conversations", json={"model": "qwen"}).status_code, 403)
+        self.assertEqual(client.post("/api/conversations", json={"model": "gemini"}).status_code, 200)
+        self.assertEqual(source.state("qwen").model["model"], "g")  # never the grayed-out one
+
     def test_the_model_server_address_never_reaches_the_page(self):
         def down(messages, **model):
             raise urllib.error.URLError("http://10.1.2.3:11434 refused the connection")
@@ -255,8 +269,41 @@ class LiveTest(Fixture):
         with patch.dict(os.environ, {"OLLAMA_BASE_URL": "http://10.1.2.3:11434"}):
             found = self.ask(self.client(down), QUESTION)
         answer = next(e for e in found if e["type"] == "answer")
-        self.assertIn("request error", answer["problem"])
+        self.assertEqual(answer["problem"], events.DOWN)
         self.assertNotIn("10.1.2.3", json.dumps(found))
+
+
+
+class BackendsTest(unittest.TestCase):
+    """The models a live page offers (main.live_backends)."""
+    KEYS = {"GEMINI_API_KEY": "g", "ANTHROPIC_API_KEY": "a", "OLLAMA_BASE_URL": "http://gpu", "LLM_PROVIDER": ""}
+
+    def listed(self, public, up, **env):
+        with patch.dict(os.environ, {**self.KEYS, **env}):
+            return {k: b.disabled for k, b in main.live_backends(public, up).items()}
+
+    def test_a_public_site_lets_visitors_pick_only_gemini(self):
+        found = self.listed(True, True)
+        self.assertEqual(list(found), ["gemini", "qwen", "sonnet"])
+        self.assertEqual(found["gemini"], None)
+        self.assertTrue(found["qwen"] and found["sonnet"])
+
+    def test_at_home_qwen_is_grayed_out_only_while_the_gpu_is_off(self):
+        self.assertEqual(self.listed(False, True), {"gemini": None, "qwen": None, "sonnet": None})
+        self.assertEqual(self.listed(False, False)["qwen"], "The GPU server is off right now")
+
+    def test_llm_provider_picks_the_default_and_a_missing_key_isnt_listed(self):
+        self.assertEqual(list(self.listed(False, True, LLM_PROVIDER="ollama")), ["qwen", "gemini", "sonnet"])
+        self.assertNotIn("sonnet", self.listed(False, True, ANTHROPIC_API_KEY=""))
+
+
+class VisitorTest(unittest.TestCase):
+    def test_the_proxys_reported_address(self):
+        def request(headers):
+            return type("R", (), {"headers": headers, "client": type("C", (), {"host": "proxy"})()})()
+        self.assertEqual(main.visitor(request({"fly-client-ip": "1.2.3.4"})), "1.2.3.4")
+        self.assertEqual(main.visitor(request({"cf-connecting-ip": "5.6.7.8"})), "5.6.7.8")
+        self.assertEqual(main.visitor(request({})), "proxy")
 
 
 if __name__ == "__main__":

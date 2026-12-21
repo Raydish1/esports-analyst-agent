@@ -52,6 +52,9 @@ STATIC = HERE.parent / "static"
 KEEPALIVE = 15  # seconds between comments on a quiet stream, so proxies keep it open
 POLL_WAIT = 2  # seconds a poll waits for a new event before answering with none
 PER_VISITOR = 30  # public mode: questions a visitor may ask in an hour (by the address the tunnel reports)
+# public mode: questions every visitor together may ask in a day, so the free model's daily limit isn't spent by
+# one crowd or one person changing address (0: no cap). A repeated question costs no request (the reply cache).
+DAILY_QUESTIONS = int(os.environ.get("DAILY_QUESTIONS", "250"))
 # The example questions, one of each kind the page shows: a template's answer, a query's, suggestions, a follow-up,
 # an event that wasn't held. In replay mode only those with a recording are offered.
 EXAMPLES = [
@@ -76,8 +79,10 @@ class Question(BaseModel):
 
 
 def visitor(request):
-    """Who asked: the address Cloudflare's tunnel reports (CF-Connecting-IP), else the one that connected."""
-    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    """Who asked: the address Cloudflare's tunnel (CF-Connecting-IP) or Fly's proxy (Fly-Client-IP) reports, else the
+    one that connected, which behind either is the proxy's, the same for everyone."""
+    return (request.headers.get("cf-connecting-ip") or request.headers.get("fly-client-ip")
+            or (request.client.host if request.client else "?"))
 
 
 class Limiter:
@@ -106,6 +111,7 @@ def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, ear
     without a question, for rendering and comparing cards (app/dev/compare_card.py); off unless asked for."""
     cards = cards or figures.Cards(tools, earnings=earnings, sources=("Stats API",) if public else None)
     limiter = Limiter() if public else None
+    daily = Limiter(DAILY_QUESTIONS, 24 * 3600) if public and DAILY_QUESTIONS else None  # every visitor together
     worker = worker or workers.Worker(lambda **o: runner.Agent(tools, source, cards, **o)).start()
     models = source.choices() if hasattr(source, "choices") else []
     offered = [q for q in examples if source.mode != "replay" or source.index.has(q)]
@@ -123,6 +129,8 @@ def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, ear
         chosen = body.model if body else None
         if chosen and chosen not in {m["id"] for m in models}:
             raise HTTPException(422, f"No model {chosen!r} here.")
+        if chosen and any(m["id"] == chosen and m.get("disabled") for m in models):
+            raise HTTPException(403, next(m["disabled"] for m in models if m["id"] == chosen) + ".")
         try:
             return {"conversation_id": (worker.open(backend=chosen) if chosen else worker.open()).id}
         except workers.Full as e:
@@ -132,6 +140,9 @@ def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, ear
     def ask(conversation_id: str, body: Question, request: Request):
         if limiter and not limiter.allow(visitor(request)):
             raise HTTPException(429, f"That's {PER_VISITOR} questions this hour, the most one visitor can ask. Try again later.")
+        if daily and not daily.allow("everyone"):
+            raise HTTPException(429, "Cortex has answered all the questions it can for today on its free model. Try"
+                                     " again tomorrow.")
         question = " ".join(body.question.split())
         if not question:
             raise HTTPException(422, "The question is empty.")
@@ -314,27 +325,61 @@ def replay_source(runs=None, speed=0.1):
     return runner.Replay(index, speed=speed)
 
 
+# The page's ids for the providers (agent/providers.py), in the order it lists them after the default
+PAGE_IDS = {"gemini": "gemini", "ollama": "qwen", "anthropic": "sonnet"}
+PUBLIC_ONLY = "gemini"  # the one model a public site lets visitors pick: free, and on no one's GPU
+
+
+def live_backends(public, ollama_up, default=None):
+    """The models the page offers, the default first (LLM_PROVIDER, else gemini), each usable or grayed out with why.
+    A public site shows every model but lets visitors pick only Gemini: Sonnet costs the key's owner per question,
+    and qwen runs on the user's own GPU. qwen is grayed out too when the GPU server doesn't answer, and a provider
+    whose key isn't set isn't listed."""
+    import anthropic_chat
+    import providers
+    import gemini_chat
+    default = default or providers.default_name()
+    cache = gemini_chat.ReplyCache()  # shared: the same question from anyone costs no request
+    makers = {"gemini": lambda: gemini_chat.GeminiChat(cache=cache), "ollama": lambda: react.chat,
+              "anthropic": anthropic_chat.AnthropicChat}
+    backends = {}
+    for name in [default] + [n for n in ("gemini", "ollama", "anthropic") if n != default]:
+        provider = providers.get(name)
+        if provider.missing() or (name == "anthropic" and anthropic_chat.anthropic is None):
+            continue
+        why = None
+        if public and name != PUBLIC_ONLY:
+            why = "Not available on the public site"
+        elif name == "ollama" and not ollama_up:
+            why = "The GPU server is off right now"
+        backends[PAGE_IDS[name]] = runner.Backend(provider.label, makers[name], provider.model,
+                                                  stream=streaming.chat if name == "ollama" else None, disabled=why)
+    return backends
+
+
 def live_source(examples, fail, public=False):
-    """Live mode's source: the model server must be reachable, as ask.py requires."""
+    """Live mode's source: the models (live_backends), at least one usable, and the retriever of worked examples,
+    embedding with Ollama's nomic-embed-text when the GPU server answers (as every measurement), else with Gemini's
+    (providers.retriever), unless RETRIEVAL_EMBED says which."""
     load_env()
+    import providers
+    up = providers.ollama_up()
+    try:
+        backends = live_backends(public, up)
+    except ValueError as e:  # LLM_PROVIDER names no provider
+        fail(str(e))
+    usable = [k for k, b in backends.items() if not b.disabled]
+    if not usable:
+        fail("No model can answer: set GEMINI_API_KEY (or ANTHROPIC_API_KEY) in .env, or start the Ollama server at"
+             " OLLAMA_BASE_URL.")
+    embed = os.environ.get("RETRIEVAL_EMBED", "").strip().lower() or ("ollama" if up else "gemini")
     start = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    first = {v: k for k, v in PAGE_IDS.items()}[usable[0]]
     try:
-        header = react.run_header(start, seeds=[0], title=f"Web app session {start}",
-                                  examples=react.examples_header(examples))
-    except KeyError:
-        fail("OLLAMA_BASE_URL isn't set: add it to .env (see .env.example).")
-    except (urllib.error.URLError, TimeoutError) as e:
-        fail(f"The model server at {os.environ['OLLAMA_BASE_URL']} isn't reachable: {e}")
-    retriever = react.retriever_or_exit(examples, fail)
-    backends = {"qwen": runner.Backend(f"{react.MODEL} (local)", lambda: react.chat,
-                                       {"model": react.MODEL, "think": True, "seed": 0}, stream=streaming.chat)}
-    try:
-        import anthropic_chat  # never offered in public mode: it costs the key's owner per question
-        if not public and anthropic_chat.anthropic is not None and os.environ.get("ANTHROPIC_API_KEY"):
-            backends["sonnet"] = runner.Backend(f"{anthropic_chat.MODEL} (API, paid)", anthropic_chat.AnthropicChat,
-                                                {"model": anthropic_chat.MODEL, "think": True, "seed": 0})
-    except ImportError:
-        pass
+        header = providers.header(start, providers.get(first), f"Web app session {start}", examples, embed=embed)
+    except (urllib.error.URLError, TimeoutError, KeyError) as e:
+        fail(f"The model server at {os.environ.get('OLLAMA_BASE_URL')} isn't reachable: {e}")
+    retriever = providers.retriever(examples, fail, embed=embed)
     return runner.Live(retriever, header, react.RAW / "web", backends=backends)
 
 
