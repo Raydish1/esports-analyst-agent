@@ -409,8 +409,9 @@ class Cards:
     def one_bracket(self, event):
         """One event's last bracket (the one with its grand final) from its top 8 down, as a bracket: the last four
         losers' rounds when they hold 2, 2, 1 and 1 sets, and the winners' rounds that lead to the same places, from
-        their quarter-finals when the bracket has four there; or the top 6 (2, 1, 1) or top 4 (1, 1) an event's last
-        bracket was, when an earlier phase decided the places below. Each round is ordered by who went on, so a set
+        their quarter-finals only when all eight started there (at the end of a big bracket, a quarter-final's loser
+        can go out before the top 8); or the top 6 (2, 1, 1) or top 4 (1, 1) an event's last bracket was, when an
+        earlier phase decided the places below. Each round is ordered by who went on, so a set
         sits beside the sets it came from. None for an event with no such bracket, or a database built before sets
         kept their rounds."""
         try:
@@ -436,8 +437,10 @@ class Cards:
         if size is None or not winners or len(winners[-1]) != 1 or len(finals) > 2:
             return None
         losers = losers[-len(dict(TOPS)[size]):]
-        keep, most = 1, 4 if size == 8 else 2  # the winners' rounds that lead to the same places
-        while keep < len(winners) and len(winners[-keep - 1]) == 2 * len(winners[-keep]) <= most:
+        below = {frozenset(side) for r in losers for s in r for side in s["players"]}
+        keep, most = 1, 4 if size == 8 else 2  # the winners' rounds whose every loser plays on in the drawn ones
+        while (keep < len(winners) and len(winners[-keep - 1]) == 2 * len(winners[-keep]) <= most
+               and lost(winners[-keep - 1]) <= below):
             keep += 1
         winners = winners[-keep:]
         for side in (winners, losers):
@@ -647,6 +650,18 @@ def unmoded(name):
 def untagged(name):
     """A name without its team tag: "IRIS | Shade" is Shade."""
     return re.sub(r"^.*\s\|\s+", "", name).strip() or name
+
+
+def lost(sets):
+    """The sides that lost a round's sets, each as the set of its players: a disqualified side too (a DQ's set has
+    no winner)."""
+    out = set()
+    for s in sets:
+        if s["winner"] in (1, 2):
+            out.add(frozenset(s["players"][2 - s["winner"]]))
+        elif s["dq"] is not None:
+            out |= {frozenset(s["players"][k]) for k in (0, 1) if s["dq"] in (k + 1, 0)}
+    return out
 
 
 def went_on(sets, after):

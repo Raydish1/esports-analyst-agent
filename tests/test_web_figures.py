@@ -236,11 +236,9 @@ EIGHT = [bset("D", "winners", 7, 3, 6, 1, (3, 0), 1), bset("C", "winners", 7, 2,
          bset("Q2", "losers", 14, 2, 6, 2, (2, 3), 11), bset("Q1", "losers", 14, 1, 7, 1, (3, 0), 12),
          bset("LS", "losers", 15, 1, 6, 1, (3, 1), 13), bset("LF", "losers", 16, 5, 1, 1, (3, 2), 14),
          bset("pool", "winners", 1, 9, 10, 1, (3, 0), 0, group="pool-1")]
-
-
-def matches(rounds):
-    return [[f"{s['sides'][0]['name']} {s['sides'][0]['score']}-{s['sides'][1]['score']} {s['sides'][1]['name']}" for s in r]
-            for r in rounds]
+# The same top 8 where a quarter-final's loser (8) went out in the losers' round before it: 9 plays on in their place
+BIG = [r for r in EIGHT if r[0] not in ("L12-0", "L13a")] + [bset("L12-0", "losers", 12, 8, 9, 2, (0, 3), 8),
+                                                               bset("L13a", "losers", 13, 9, 7, 2, (1, 3), 10)]
 
 
 # The finals of a top 4: a last bracket whose places below were decided earlier (BCX 2024's 2v2)
@@ -267,6 +265,17 @@ class BracketTest(unittest.TestCase):
         self.assertEqual(matches(b["losers"]), [["P8 1-3 P7", "P4 0-3 P6"], ["P1 3-0 P7", "P2 2-3 P6"],
                                                 ["P1 3-1 P6"], ["P5 3-2 P1"]])  # round 12 isn't the top 8's
         self.assertEqual((matches([b["grand"]]), b["grand_rounds"], b["mode"]), ([["P3 3-1 P5"]], ["GRAND FINAL"], "1v1"))
+
+    def test_a_top_8_at_the_end_of_a_big_bracket_starts_at_its_semi_finals(self):
+        b = Stub(bracket=BIG).one_bracket(ONE)
+        self.assertEqual((b["size"], b["winners_rounds"]), (8, ["WINNERS SEMI-FINAL", "WINNERS FINAL"]))
+        self.assertEqual(matches(b["losers"])[0], ["P9 1-3 P7", "P4 0-3 P6"])
+        self.assertNotIn("P8", str(matches(b["winners"]) + matches(b["losers"])))  # out in 9th, not in the top 8
+
+    def test_a_quarter_finals_disqualified_side_counts_as_out(self):
+        dq = ("A", "g1", "winners", 7, 0, -1, None, 1, 2, 4, "1", "8")  # 8 disqualified, so never in the losers' rounds
+        b = Stub(bracket=[r for r in BIG if r[0] not in ("A", "L12-0")] + [dq]).one_bracket(ONE)
+        self.assertEqual(b["winners_rounds"], ["WINNERS SEMI-FINAL", "WINNERS FINAL"])
 
     def test_a_top_8_that_began_with_four_in_winners_starts_at_their_semi_finals(self):
         b = Stub(bracket=[r for r in EIGHT if r[0] not in "ABCD"]).one_bracket(ONE)
