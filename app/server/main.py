@@ -344,7 +344,8 @@ def live_backends(public, ollama_up, default=None):
     import gemini_chat
     default = default or providers.default_name()
     cache = gemini_chat.ReplyCache()  # shared: the same question from anyone costs no request
-    makers = {"gemini": lambda: gemini_chat.GeminiChat(cache=cache), "ollama": lambda: react.chat,
+    pacer = gemini_chat.Pacer()  # shared: the free tier's requests a minute, waited for instead of refused
+    makers = {"gemini": lambda: gemini_chat.GeminiChat(cache=cache, pacer=pacer), "ollama": lambda: react.chat,
               "anthropic": anthropic_chat.AnthropicChat}
     backends = {}
     for name in [default] + [n for n in ("gemini", "ollama", "anthropic") if n != default]:

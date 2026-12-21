@@ -203,6 +203,29 @@ def reply(data):
     return out, parts
 
 
+class Pacer:
+    """At most `rpm` requests in any 60 seconds, shared by a server's conversations: a request over it waits for a
+    slot, up to `most` seconds, then raises RateLimited without asking. The free tier's per-minute limit is small
+    (in the 2026-12-21 comparison it refused the 16th request or so within a minute), and the web app asks one
+    question at a time, so waiting a few seconds beats telling a visitor to come back. GEMINI_RPM sets it."""
+
+    def __init__(self, rpm=None, most=40, clock=time.monotonic, sleep=time.sleep):
+        self.rpm = rpm or int(os.environ.get("GEMINI_RPM", "12"))
+        self.most, self.clock, self.sleep = most, clock, sleep
+        self.sent, self.lock = [], threading.Lock()
+
+    def wait(self):
+        with self.lock:
+            now = self.clock()
+            self.sent = [t for t in self.sent if now - t < 60]
+            delay = 0.0 if len(self.sent) < self.rpm else 60 - (now - self.sent[len(self.sent) - self.rpm])
+            if delay > self.most:
+                raise RateLimited(f"more than {self.rpm} requests a minute", delay)
+            self.sent.append(now + delay)
+        if delay > 0:
+            self.sleep(delay)
+
+
 class ReplyCache:
     """The API's replies by request, shared by every conversation of a server, so an identical question costs no
     request (the free tier's limits) and answers at once. A question asked again sends the same requests in the
@@ -241,11 +264,13 @@ class ReplyCache:
 class GeminiChat:
     """react.chat's stand-in on the Gemini API, called with the loop's history, model, think, seed and tools. It keeps
     each reply's parts (kept) to send back unchanged; one per conversation. cache: a ReplyCache shared by a server's
-    conversations, or None. thinking_level: the API's thinkingLevel
+    conversations, or None; pacer: a Pacer shared the same way, or None. thinking_level: the API's thinkingLevel
     (minimal, low, medium, high), or None for the model's default (GEMINI_THINKING_LEVEL)."""
 
-    def __init__(self, key=None, thinking_level=None, max_tokens=MAX_TOKENS, sleep=time.sleep, poster=post, cache=None):
+    def __init__(self, key=None, thinking_level=None, max_tokens=MAX_TOKENS, sleep=time.sleep, poster=post, cache=None,
+                 pacer=None):
         self.key, self.max_tokens, self.sleep, self.post, self.cache = key, max_tokens, sleep, poster, cache
+        self.pacer = pacer
         self.thinking_level = thinking_level or os.environ.get("GEMINI_THINKING_LEVEL") or None
         self.kept = {}
 
@@ -269,6 +294,8 @@ class GeminiChat:
         key = self.cache.key(path, body) if self.cache is not None else None
         data = self.cache.get(key) if key else None
         if data is None:
+            if self.pacer is not None:
+                self.pacer.wait()
             data = self.post(path, body, self.key, sleep=self.sleep)
             if key and (data.get("candidates") or [{}])[0].get("content"):  # never a blocked or empty reply
                 self.cache.put(key, data)

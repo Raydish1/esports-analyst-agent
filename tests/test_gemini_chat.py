@@ -168,6 +168,23 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(len(cache.replies), 0)
 
 
+class PacerTest(unittest.TestCase):
+    def test_waits_for_a_slot_then_refuses_a_long_wait(self):
+        now, slept = [0.0], []
+        pacer = gemini_chat.Pacer(rpm=2, most=30, clock=lambda: now[0], sleep=slept.append)
+        pacer.wait()
+        now[0] = 10
+        pacer.wait()
+        now[0] = 40
+        pacer.wait()  # the first slot frees at 60
+        self.assertEqual(slept, [20])
+        now[0] = 41
+        pacer.wait()  # 10 and 60 are the two in the window: the next slot is at 70
+        self.assertEqual(slept, [20, 29])
+        with self.assertRaises(gemini_chat.RateLimited):
+            pacer.wait()  # 60 and 70 now: the next slot is at 120, 79 s away
+
+
 class EmbedTest(unittest.TestCase):
     def test_batches_of_100(self):
         seen = []

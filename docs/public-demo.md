@@ -18,9 +18,20 @@ fixed one (`cortex.<your domain>`) needs a free Cloudflare account and a domain,
 
 Once, before the first start: `winget install --id Cloudflare.cloudflared`.
 
+Without the laptop or the GPU, the Fly site (https://brawlhalla-cortex.fly.dev, deploy/README.md) answers live
+questions too, with Gemini's free tier.
+
+## The model
+
+The default is Gemini (gemini-3.5-flash-lite, free; `LLM_PROVIDER` in `.env` picks another: gemini, anthropic or
+ollama). At home the picker offers every model whose key is set, and grays out qwen while the GPU server is off.
+
 ## What public mode changes
 
-- No paid model: only the local qwen3:30b is offered, so no visitor spends the Anthropic key.
+- Only Gemini can be picked: Sonnet (paid) and qwen (your GPU) are listed grayed out, so no visitor spends the
+  Anthropic key or your GPU.
+- At most 250 questions a day for all visitors together (`DAILY_QUESTIONS`), so the free tier's day isn't spent at
+  once; a repeated question costs no request. Google's own limit shows as "busy, try again in a minute".
 - Earnings: only the Stats API's figures (DATA.md's permission covers them; the Esports Earnings snapshot's don't).
 - At most 30 questions a visitor an hour (by the address Cloudflare reports), on top of the worker's limits (one
   question at a time on the one GPU, 20 waiting, 50 conversations).
