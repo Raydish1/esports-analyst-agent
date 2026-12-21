@@ -20,7 +20,8 @@ Cards, at most two per answer:
   up one held 2v2 event (its winners against its runners-up);
 - team: one partnership, each partner's lifetime figures and their 2v2 results together (team_results with no year or
   event), for a turn that called team_results for one;
-- sets for an event: the 1v1 sets between its top 8 players, for one held 1v1 event.
+- bracket for an event: its top 8 as a bracket, from the last bracket it was played in, for one held event whose
+  bracket has a whole top 8 (bracket); else sets for a 1v1 event: the sets between its top 8 players.
 
 A missing value is None ("not recorded" on the page), never 0. With earnings off, cards have no "earnings" key and the
 earnings query isn't run.
@@ -29,6 +30,7 @@ earnings query isn't run.
 import csv
 import json
 import re
+import sqlite3
 import urllib.parse
 from pathlib import Path
 
@@ -85,6 +87,20 @@ NARROWING = ("year", "event", "since", "until", "region")  # a call with any of 
 TEAM_SCOPE = ("Each player's own figures: all official events, regional championships included, in the mode picked (2v2"
               " when the card opens).")
 MOST = 2
+
+# An event's sets in its elimination brackets, with each side's players in the platform's order (bracket)
+BRACKET_SETS = (
+    "SELECT m.match_id, m.bracket_group, m.bracket_side, m.round_number, m.side1_score, m.side2_score, m.winner_side,"
+    " m.is_scored, m.dq_side, m.start_time,"
+    " (SELECT group_concat(player_id) FROM (SELECT player_id FROM match_players WHERE match_id = m.match_id AND side = 1"
+    " ORDER BY rowid)),"
+    " (SELECT group_concat(player_id) FROM (SELECT player_id FROM match_players WHERE match_id = m.match_id AND side = 2"
+    " ORDER BY rowid))"
+    " FROM matches m WHERE m.event_id = ? AND m.bracket_side IS NOT NULL")
+# The rounds a top 8 is drawn in, named as the broadcast names them, the last of each side last
+WINNERS_ROUNDS = ("WINNERS QUARTER-FINAL", "WINNERS SEMI-FINAL", "WINNERS FINAL")
+LOSERS_ROUNDS = ("TOP 8 ELIMINATION", "ELIMINATION QUARTER-FINAL", "ELIMINATION SEMI-FINAL", "ELIMINATION FINAL")
+GRAND_ROUNDS = ("GRAND FINAL", "GRAND FINAL RESET")
 ROOT = Path(__file__).resolve().parent.parent.parent
 # A player's latest official results, for the lifetime card's recent placements: newest first, at most RECENT a mode.
 RECENT = 5
@@ -366,6 +382,59 @@ class Cards:
                 "scope": "The event's 1v1 sets in which both players placed top 8, by date as recorded. Not bracket"
                          " order: the data has no rounds."}
 
+    def bracket(self, event):
+        """An event's top 8 as a bracket: the last bracket it was played in (the one with its grand final), from the
+        winners' quarter-finals when that bracket has four, else their semi-finals, and the last four losers' rounds,
+        of 2, 2, 1 and 1 sets. Each round is ordered by who went on, so a set sits beside the sets it came from. None
+        for an event with no such bracket, or a database built before sets kept their rounds."""
+        try:
+            rows = self.query(BRACKET_SETS, (event["event_id"],))
+        except sqlite3.OperationalError:  # no round columns: eval-v1
+            return None
+        sets = [{"id": r[0], "group": r[1], "side": r[2], "round": r[3], "scores": (r[4], r[5]), "winner": r[6],
+                 "scored": bool(r[7]), "dq": r[8], "start": r[9] or 0,
+                 "players": tuple([int(i) for i in (ids or "").split(",") if i] for ids in (r[10], r[11]))} for r in rows]
+        grand = [s for s in sets if s["side"] == "grand"]
+        if not grand:
+            return None
+        group = max(grand, key=lambda s: s["start"])["group"]
+        mine = [s for s in sets if s["group"] == group]
+
+        def rounds(side):
+            numbers = sorted({s["round"] for s in mine if s["side"] == side and s["round"] is not None})
+            return [sorted((s for s in mine if s["side"] == side and s["round"] == n), key=lambda s: (s["start"], s["id"]))
+                    for n in numbers]
+        winners, losers = rounds("winners"), rounds("losers")
+        finals = sorted((s for s in mine if s["side"] == "grand"), key=lambda s: (s["round"] or 0, s["start"]))
+        if [len(r) for r in winners[-2:]] != [2, 1] or [len(r) for r in losers[-4:]] != [2, 2, 1, 1] or len(finals) > 2:
+            return None
+        winners = winners[-3:] if len(winners) >= 3 and len(winners[-3]) == 4 else winners[-2:]
+        losers = losers[-4:]
+        for k in range(len(winners) - 2, -1, -1):  # each round in the order its winners went on
+            winners[k] = went_on(winners[k], winners[k + 1])
+        for k in range(len(losers) - 2, -1, -1):
+            losers[k] = went_on(losers[k], losers[k + 1])
+        ids = sorted({i for s in mine for side in s["players"] for i in side})
+        name = {i: untagged(n) for i, n in zip(ids, self.names(ids))}  # the broadcast names a player without a tag
+
+        def shown(s):
+            sides = []
+            for k in (0, 1):
+                score = s["scores"][k]
+                text = ("DQ" if s["dq"] in (k + 1, 0) else "" if not s["scored"] and s["winner"] is None
+                        else ("W" if s["winner"] == k + 1 else "L") if not s["scored"] else str(score))
+                sides.append({"name": " & ".join(name.get(i, str(i)) for i in s["players"][k]) or "?",
+                              "player_ids": s["players"][k], "score": text})
+            return {"sides": sides, "winner": (s["winner"] - 1) if s["winner"] in (1, 2) else None}
+        mode = "2v2" if any(len(side) > 1 for s in mine for side in s["players"]) else "1v1"
+        return {"kind": "bracket", "event": event.get("name"), "date": event.get("date"), "mode": mode,
+                "image": self.images.url(event["event_id"]),
+                "winners": [[shown(s) for s in r] for r in winners], "winners_rounds": list(WINNERS_ROUNDS[-len(winners):]),
+                "losers": [[shown(s) for s in r] for r in losers], "losers_rounds": list(LOSERS_ROUNDS),
+                "grand": [shown(s) for s in finals], "grand_rounds": list(GRAND_ROUNDS[:len(finals)]),
+                "scope": "The top 8 of the event's last bracket, as played: the winners' side above, the elimination"
+                         " side below, scores in games."}
+
     def team(self, player_id, partner_id):
         """One partnership: each partner's lifetime figures, and their results together from team_results."""
         out = self.call("team_results", {"player_id": player_id, "partner_id": partner_id})
@@ -487,7 +556,10 @@ class Cards:
             rows = [dict(zip(events["columns"], r)) for r in (events.get("rows") or [])] if events else []
             if len(rows) == 1 and not rows[0]["status"]:
                 about = {"event_id": rows[0]["event_id"], "name": rows[0].get("event"), "date": rows[0].get("date")}
-                if rows[0]["mode"] == "1v1":
+                drawn = self.bracket(about)
+                if drawn:
+                    cards.append(drawn)
+                elif rows[0]["mode"] == "1v1":
                     cards.append(self.event_sets(about))
                 elif rows[0]["mode"] == "2v2" and not cards:
                     cards.extend(self.final(about))
@@ -508,6 +580,25 @@ class Cards:
                 card = data and self.leaderboard(call["name"], arguments(call), data)
                 last = card or last
         return last
+
+
+def untagged(name):
+    """A name without its team tag: "IRIS | Shade" is Shade."""
+    return re.sub(r"^.*\s\|\s+", "", name).strip() or name
+
+
+def went_on(sets, after):
+    """A round's sets in the order the next round's sides came from them: a set whose winner plays in the next
+    round's first set, on its first side, comes first. Sets it can't place keep their order, at the end."""
+    def won(s):
+        return set(s["players"][s["winner"] - 1]) if s["winner"] in (1, 2) else set()
+    out = []
+    for nxt in after:
+        for side in nxt["players"]:
+            found = next((s for s in sets if s not in out and won(s) & set(side)), None)
+            if found:
+                out.append(found)
+    return out + [s for s in sets if s not in out]
 
 
 def tally(rows):
@@ -593,6 +684,14 @@ def card_summary(card):
         together = (f"{a['name']} and {b['name']} together in 2v2: {t['events']} events, {t['wins']} wins,"
                     f" {t['medals']} medals, {t['top8s']} top 8s, best placement {t['best']}")
         return f"A partnership card: {together}; with the lifetime figures of {player_summary(a)}; and of {player_summary(b)}."
+    if kind == "bracket":
+        played = [(label, s) for labels, sets in ((card["winners_rounds"], card["winners"]),
+                                                  (card["losers_rounds"], card["losers"]), (card["grand_rounds"],
+                                                                                            [[s] for s in card["grand"]]))
+                  for label, r in zip(labels, sets) for s in r]
+        listed = "; ".join(f"{label.lower()}: {s['sides'][0]['name']} {s['sides'][0]['score']}-{s['sides'][1]['score']}"
+                           f" {s['sides'][1]['name']}" for label, s in played)
+        return f"A bracket of the top 8 at {card.get('event') or 'the event'}: {listed}."
     if kind == "sets":
         sets, total = card.get("sets"), card.get("total")
         where = f" at {card['event']}" if card.get("event") else ""

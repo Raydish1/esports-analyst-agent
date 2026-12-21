@@ -48,7 +48,8 @@ async function heavyFace() {
 export const fontsReady = heavyFace().catch(() => {});
 
 const HEAVY = [".bc-name", ".bc-heading", ".bc-pname", ".bc-vs", ".bc-earnings",
-  ".bc-count", ".bc-value", ".bc-money", ".bc-num", ".bc-pnum", ".bc-score", ".bc-wsets-heading", ".bc-wsets-side", ".bc-tile-event", ".bc-board-title"]
+  ".bc-count", ".bc-value", ".bc-money", ".bc-num", ".bc-pnum", ".bc-score", ".bc-wsets-heading", ".bc-wsets-side", ".bc-tile-event", ".bc-board-title",
+  ".bc-bname", ".bc-bscore"]
   .map((c) => `${c}:not(.bc-missing)`).join(", ");
 
 function squeezeWords(frame) {
@@ -655,4 +656,137 @@ export function leaderboardFrame(card) {
     frame.append(row);
   });
   return squeezeWords(frame);
+}
+
+// A top 8 bracket (reference: the North America Winter Championship 2026 doubles top 8, 2048x1152, scaled to 1920
+// wide). The winners' side above, from its quarter-finals (or semi-finals, when its last bracket began with four
+// there) to the grand final on the right; the elimination side below. Each match a box: the two sides' names on navy,
+// their scores on ice-white tiles, a cyan bolt between; white lines from each match to the one its winner went on to.
+const BRACKET = {
+  cols: [134, 470, 808, 1139], w: 272, h: 85, tile: 46, title: 1000,
+  winners: { 4: [128, 261, 396, 528], 2: [195, 462], 1: [329] },
+  grand: [329, 449],
+  losers: [[761, 928], [761, 928], [846], [846]],
+};
+
+function fitName(name) {
+  const n = name.length;
+  return n <= 15 ? "" : n <= 19 ? " bc-bname-m" : n <= 24 ? " bc-bname-s" : " bc-bname-xs";
+}
+
+function bolt() {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", "bc-bbolt");
+  svg.setAttribute("viewBox", "0 0 16 85");
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(polygon("9,0 16,0 10,40 13,40 3,85 7,46 4,46", "var(--bc-bracket-cyan)"));
+  return svg;
+}
+
+function matchBox(set, x, y) {
+  const box = el("div", "bc-bmatch");
+  box.style.left = `${x}px`;
+  box.style.top = `${y}px`;
+  set.sides.forEach((side, k) => {
+    const row = el("div", `bc-brow${set.winner === k ? " bc-bwon" : ""}`);
+    const name = (side.name || "?").toUpperCase();
+    row.append(el("span", `bc-bname bc-heavy${fitName(name)}`, name), el("span", "bc-bscore bc-heavy", side.score || ""));
+    box.append(row);
+  });
+  box.append(bolt());
+  return box;
+}
+
+function bracketLine(svg, x1, y1, x2, y2) {
+  const path = document.createElementNS(SVG, "path");
+  const mid = Math.round((x1 + x2) / 2);
+  path.setAttribute("d", y1 === y2 ? `M${x1} ${y1} H${x2}` : `M${x1} ${y1} H${mid} V${y2} H${x2}`);
+  svg.append(path);
+}
+
+export function bracketFrame(card) {
+  const frame = el("div", "bc-frame bc-bracket");
+  backdrop(frame, card);
+  frame.setAttribute("role", "img");
+  frame.setAttribute("aria-label", `${card.event || "The event"}: its top 8 as a bracket`);
+  const lines = document.createElementNS(SVG, "svg");
+  lines.setAttribute("class", "bc-shapes bc-blines");
+  lines.setAttribute("viewBox", "0 0 1920 1080");
+  lines.setAttribute("aria-hidden", "true");
+  frame.append(lines);
+  const { cols, w, h } = BRACKET;
+  const middle = (top) => top + h / 2;
+  const label = (textValue, col, top) => {
+    const node = text("bc-blabel", textValue);
+    node.style.left = `${cols[col]}px`;
+    node.style.top = `${top - 30}px`;
+    frame.append(node);
+  };
+
+  // The winners' side: its rounds end in the third column, the grand final in the fourth.
+  const first = 3 - card.winners.length;
+  card.winners.forEach((round, r) => {
+    const col = first + r;
+    const tops = BRACKET.winners[round.length] || BRACKET.winners[1];
+    label(card.winners_rounds[r], col, tops[0]);
+    round.forEach((s, i) => {
+      frame.append(matchBox(s, cols[col], tops[i]));
+      const next = card.winners[r + 1];
+      if (next) {
+        const nextTops = BRACKET.winners[next.length] || BRACKET.winners[1];
+        bracketLine(lines, cols[col] + w, middle(tops[i]), cols[col + 1], middle(nextTops[Math.floor(i / 2)]));
+      } else if (card.grand.length) {
+        bracketLine(lines, cols[col] + w, middle(tops[i]), cols[3], middle(BRACKET.grand[0]));
+      }
+    });
+  });
+  card.grand.forEach((s, i) => {
+    label(card.grand_rounds[i], 3, BRACKET.grand[i]);
+    frame.append(matchBox(s, cols[3], BRACKET.grand[i]));
+  });
+
+  // The elimination side: its first two rounds side by side, then one match a round.
+  card.losers.forEach((round, r) => {
+    const tops = BRACKET.losers[r];
+    label(card.losers_rounds[r], r, tops[0]);
+    round.forEach((s, i) => {
+      frame.append(matchBox(s, cols[r], tops[i]));
+      if (card.losers[r + 1]) {
+        bracketLine(lines, cols[r] + w, middle(tops[i]), cols[r + 1], middle(BRACKET.losers[r + 1][Math.min(i, BRACKET.losers[r + 1].length - 1)]));
+      }
+    });
+  });
+
+  // The title, the event's logo (or its badge) beside it.
+  const title = el("p", "bc-t bc-btitle bc-heavy");
+  title.append(el("span", "bc-btitle-event", `${shortEvent(card.event)} ${card.mode === "2v2" ? "DOUBLES" : "SINGLES"} `.toUpperCase()),
+    el("span", "bc-btitle-top", "TOP 8"));
+  frame.append(title);
+  const logo = el("div", "bc-blogo");
+  if (card.image) {
+    const img = el("img");
+    img.src = card.image;
+    img.alt = card.event || "";
+    img.addEventListener("error", () => img.replaceWith(badge(card.event, card.date)));
+    logo.append(img);
+  } else {
+    logo.append(badge(card.event, card.date));
+  }
+  frame.append(logo);
+  return { frame: squeezeWords(frame), width: 1920 };
+}
+
+// A bracket's names and title fitted to their room, once the frame is laid out with its fonts: a name wider than its
+// box is squeezed (as the broadcast sets a long team's name smaller), and a long title made smaller.
+export function fitBracket(frame) {
+  for (const node of frame.querySelectorAll(".bc-bname")) {
+    const inner = node.firstElementChild;
+    if (!inner || !node.clientWidth) continue;
+    const style = getComputedStyle(node);
+    const room = node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const squeeze = parseFloat(getComputedStyle(frame).getPropertyValue("--bc-squeeze")) || 1;
+    inner.style.setProperty("--bc-fit", String(Math.min(1, room / (inner.offsetWidth * squeeze))));
+  }
+  const title = frame.querySelector(".bc-btitle");
+  if (title && title.scrollWidth > BRACKET.title) title.style.fontSize = `${(34 * BRACKET.title) / title.scrollWidth}px`;
 }

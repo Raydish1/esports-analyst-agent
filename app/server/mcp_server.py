@@ -4,9 +4,9 @@ with them: mounted at /mcp by main.py (--mcp), over Streamable HTTP.
 Tools:
 - the agent's own 14 (react.TOOLS): resolve_player, resolve_event, run_sql (read-only, on the views) and the
   templates, with the schemas and descriptions the agent's model gets, run by react.Tools.call;
-- five card tools, the web app's broadcast graphics as images (figures.Cards, drawn by card.html in a headless browser):
-  player_card, head_to_head_card, partnership_card, teams_card, leaderboard_card. Each also returns the line the web app tells its
-  agent (figures.summary), so the model can say what the card shows.
+- six card tools, the web app's broadcast graphics as images (figures.Cards, drawn by card.html in a headless browser):
+  player_card, head_to_head_card, partnership_card, teams_card, leaderboard_card, bracket_card. Each also returns the
+  line the web app tells its agent (figures.summary), so the model can say what the card shows.
 
 What it can't bring: the agent's checks (the number check, the name checks, the no-tool check) live in its loop
 (react.Conversation), not in the tools, so the connecting model's answers are its own.
@@ -46,9 +46,9 @@ The counting rules: a medal is a 1st, 2nd or 3rd place; crew battles count as 1v
 count toward neither 1v1 nor 2v2; a missing earnings figure is not $0; a cancelled event wasn't held; say "official
 events", not "majors".
 
-For a graphic, call player_card, head_to_head_card, partnership_card or teams_card with player_ids, or
-leaderboard_card with a list tool and its arguments: each returns the broadcast-style card as an image, and a line of
-what it shows."""
+For a graphic, call player_card, head_to_head_card, partnership_card or teams_card with player_ids,
+leaderboard_card with a list tool and its arguments, or bracket_card with an event's name for its top 8 as a bracket:
+each returns the broadcast-style card as an image, and a line of what it shows."""
 
 CARD_TOOLS = [
     types.Tool(name="player_card", description="One player's lifetime stat card as an image (earnings, medals, top 8s"
@@ -81,6 +81,11 @@ CARD_TOOLS = [
                    "list": {"type": "string", "enum": ["rank_players", "power_rankings", "event_results", "rank_pairs"]},
                    "arguments": {"type": "object", "description": "the list tool's own arguments"}},
                    "required": ["list", "arguments"]}),
+    types.Tool(name="bracket_card", description="One official event's top 8 as a bracket image: the winners' side, the"
+               " elimination side and the grand final, each match with its score in games, from the last bracket the"
+               " event was played in. event: the event's name as resolve_event takes it (one event, a mode included,"
+               " such as 'winter championship na 2026 2v2'). Returns the image and a line of what it shows.",
+               inputSchema={"type": "object", "properties": {"event": {"type": "string"}}, "required": ["event"]}),
 ]
 
 
@@ -171,6 +176,23 @@ def build(path, base_url, earnings_sources=("Stats API",), tools=None):
                 if card is None:
                     return [types.TextContent(type="text", text="No leaderboard for this call: it needs a ranking of"
                                               " one region and mode, one event with a top, or teammates.")]
+                return await images([card])
+            if name == "bracket_card":
+                out = await anyio.to_thread.run_sync(tools.call, "event_results", {"event": arguments["event"], "top": 8})
+                found = figures.table_with(out, "event_id", "mode", "status") if "error" not in out else None
+                rows = [dict(zip(found["columns"], r)) for r in found.get("rows") or []] if found else []
+                if len(rows) != 1:
+                    return [types.TextContent(type="text", text=json.dumps(out, ensure_ascii=False, default=str)
+                                              if "error" in out else f"The name means {len(rows)} events: give one, with"
+                                              " its year, region and mode (resolve_event lists them).")]
+                if rows[0]["status"]:
+                    return [types.TextContent(type="text", text=f"No bracket: the event's status is {rows[0]['status']}"
+                                              " (a cancelled event wasn't held).")]
+                about = {"event_id": rows[0]["event_id"], "name": rows[0].get("event"), "date": rows[0].get("date")}
+                card = await anyio.to_thread.run_sync(cards.bracket, about)
+                if card is None:
+                    return [types.TextContent(type="text", text="No bracket for this event: the data has no whole top 8"
+                                              " in the last bracket it was played in.")]
                 return await images([card])
             if name == "teams_card":
                 found = await anyio.to_thread.run_sync(

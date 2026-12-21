@@ -15,16 +15,19 @@
        1920x1080, unscaled, and resolves once its fonts and images have loaded, for a screenshot. -->
   <div id="out"></div>
   <script type="module">
-    import { fontsReady, headToHeadFrame, leaderboardFrame, lifetimeFrame, setsFrame, teamsFrame } from "./broadcast.js";
+    import { bracketFrame, fitBracket, fontsReady, headToHeadFrame, leaderboardFrame, lifetimeFrame, setsFrame, teamsFrame }
+      from "./broadcast.js";
     window.draw = async (card, mode) => {
       const frame = card.kind === "lifetime" ? lifetimeFrame(card, mode || "1v1 and 2v2")
         : card.kind === "head_to_head" || card.kind === "comparison" ? headToHeadFrame(card, mode || "1v1 and 2v2")
         : card.kind === "team" || card.kind === "teams" ? teamsFrame(card, mode || "2v2")
         : card.kind === "leaderboard" ? leaderboardFrame(card)
+        : card.kind === "bracket" ? bracketFrame(card).frame
         : setsFrame(card).frame;
       document.getElementById("out").replaceChildren(frame);
       await document.fonts.ready;
       await fontsReady;
+      if (card.kind === "bracket") fitBracket(frame);
       await Promise.all([...document.images].map((im) => im.complete ? null : new Promise((r) => { im.onload = im.onerror = r; })));
       return true;
     };

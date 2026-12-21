@@ -322,19 +322,19 @@
   padding: 7px 0 5px; font-size: 40px; line-height: 1; color: #fff4ec; }
 .bc-lifetime .bc-recent-place.bc-medal { color: #ffb08f; }
 .bc-lifetime .bc-recent-place.bc-gold { color: #f3cd5c; }
-.bc-lifetime .bc-badge { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+:is(.bc-lifetime, .bc-bracket) .bc-badge { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
   color: #fff; background: linear-gradient(160deg, #6e5248, #2c1d17); }
-.bc-lifetime .bc-badge-top { font: 700 14px "Montserrat", sans-serif; letter-spacing: 0.12em; color: rgba(255, 255, 255, 0.85); }
-.bc-lifetime .bc-badge-big { font-family: "BC Heavy", "BC Heavy Wide", "Gabarito", sans-serif; font-weight: 900; font-size: 64px; line-height: 1; margin: 2px 0; }
-.bc-lifetime .bc-badge-big.bc-long { font-size: 44px; }
-.bc-lifetime .bc-badge-year { font-family: "BC Heavy", "BC Heavy Wide", "Gabarito", sans-serif; font-weight: 900; font-size: 26px; line-height: 1; opacity: 0.9; }
-.bc-lifetime .bc-badge-autumn { background: linear-gradient(160deg, #d9673f, #8a2f1c); }
-.bc-lifetime .bc-badge-summer { background: linear-gradient(160deg, #e8b23a, #b0661c); }
-.bc-lifetime .bc-badge-spring { background: linear-gradient(160deg, #57b98d, #23704f); }
-.bc-lifetime .bc-badge-winter { background: linear-gradient(160deg, #6fa8d8, #2c4f8a); }
-.bc-lifetime .bc-badge-worlds { background: linear-gradient(160deg, #2a1a12, #0c0705); color: #e9c96b; }
-.bc-lifetime .bc-badge-midseason { background: linear-gradient(160deg, #8c5bc8, #4b2a7e); }
-.bc-lifetime .bc-badge-crew { background: linear-gradient(160deg, #3b3f46, #15171a); }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-top { font: 700 14px "Montserrat", sans-serif; letter-spacing: 0.12em; color: rgba(255, 255, 255, 0.85); }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-big { font-family: "BC Heavy", "BC Heavy Wide", "Gabarito", sans-serif; font-weight: 900; font-size: 64px; line-height: 1; margin: 2px 0; }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-big.bc-long { font-size: 44px; }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-year { font-family: "BC Heavy", "BC Heavy Wide", "Gabarito", sans-serif; font-weight: 900; font-size: 26px; line-height: 1; opacity: 0.9; }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-autumn { background: linear-gradient(160deg, #d9673f, #8a2f1c); }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-summer { background: linear-gradient(160deg, #e8b23a, #b0661c); }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-spring { background: linear-gradient(160deg, #57b98d, #23704f); }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-winter { background: linear-gradient(160deg, #6fa8d8, #2c4f8a); }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-worlds { background: linear-gradient(160deg, #2a1a12, #0c0705); color: #e9c96b; }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-midseason { background: linear-gradient(160deg, #8c5bc8, #4b2a7e); }
+:is(.bc-lifetime, .bc-bracket) .bc-badge-crew { background: linear-gradient(160deg, #3b3f46, #15171a); }
 
 /* On a painted background (broadcast.js, backdrop), the coloured figures that sit on it get a dark halo to read. */
 .bc-has-bg :is(.bc-money, .bc-num, .bc-wsets-record, .bc-wsets-side, .bc-recent-title, .bc-wsets-heading, .bc-wsets-note) {
@@ -375,3 +375,40 @@
 .bc-board .bc-board-narrow .bc-board-value { right: 50px; }
 .bc-board .bc-board-narrow .bc-board-extra { font-size: 17px; }
 .bc-frame .bc-board-title .bc-sq { transform-origin: left center; }
+
+/* A top 8 bracket (reference: the North America Winter Championship 2026 doubles top 8, NORTH_AMERICA.webp, 2048x1152).
+   Colors sampled from its pixels; positions scaled by 1920/2048 (broadcast.js, BRACKET). The reference is an overlay
+   with no background of its own: here it sits on the card's painting, like the other cards. */
+.bc-bracket {
+  --bc-bracket-navy: #00151b; --bc-bracket-ice: #edfbff; --bc-bracket-cyan: #009ccc; --bc-bracket-blue: #00a9dc;
+  --bc-bracket-pink: #e65d7a; --bc-bracket-rule: #252f35;
+}
+.bc-bracket .bc-blines { fill: none; stroke: rgba(255, 255, 255, 0.6); stroke-width: 3; }
+.bc-bracket .bc-bmatch { position: absolute; width: 272px; height: 85px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45)); }
+.bc-bracket .bc-brow { display: flex; height: 42.5px; }
+.bc-bracket .bc-bname {
+  flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 22px 0 18px; background: var(--bc-bracket-navy);
+  color: #fff; font-size: 26px; white-space: nowrap; overflow: hidden;
+}
+.bc-bracket .bc-brow:first-child .bc-bname { clip-path: polygon(0 10%, 4% 0, 100% 0, 100% 100%, 0 100%); }
+.bc-bracket .bc-brow:last-child .bc-bname { clip-path: polygon(0 0, 100% 0, 100% 100%, 3% 100%, 0 88%); box-shadow: inset 0 1px 0 var(--bc-bracket-rule); }
+.bc-bracket .bc-bname-m { font-size: 22px; }
+.bc-bracket .bc-bname-s { font-size: 19px; }
+.bc-bracket .bc-bname-xs { font-size: 16px; }
+.bc-bracket .bc-bscore {
+  width: 46px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--bc-bracket-ice);
+  color: #000; font-size: 33px;
+}
+.bc-bracket .bc-bbolt { position: absolute; left: 216px; top: 0; width: 16px; height: 85px; }
+.bc-bracket .bc-blabel { font: 700 15px "BC Text", "Montserrat", sans-serif; letter-spacing: 0.08em; color: #fff; text-transform: uppercase; }
+.bc-bracket .bc-btitle { right: 210px; top: 100px; font-size: 34px; }
+.bc-bracket .bc-btitle-event { color: var(--bc-bracket-blue); }
+.bc-bracket .bc-btitle-top { color: var(--bc-bracket-pink); }
+.bc-bracket .bc-blogo { position: absolute; left: 1740px; top: 44px; width: 150px; height: 96px; display: flex; align-items: center; justify-content: center; }
+.bc-bracket .bc-blogo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.bc-bracket .bc-badge-big { font-size: 46px; }
+.bc-bracket .bc-badge-big.bc-long { font-size: 32px; }
+.bc-bracket .bc-badge-top { font-size: 12px; }
+.bc-bracket .bc-badge-year { font-size: 20px; }
+.bc-has-bg.bc-bracket .bc-blabel, .bc-has-bg.bc-bracket .bc-btitle { text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7); }
+.bc-bracket .bc-bname .bc-sq { transform: scaleX(calc(var(--bc-squeeze) * var(--bc-fit, 1))); }

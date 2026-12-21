@@ -1,4 +1,5 @@
-import { BACKGROUNDS, headToHeadFrame, leaderboardFrame, lifetimeFrame, recordIn, scaled, setsFrame, teamsFrame } from "./broadcast.js";
+import { BACKGROUNDS, bracketFrame, fitBracket, fontsReady, headToHeadFrame, leaderboardFrame, lifetimeFrame, recordIn,
+  scaled, setsFrame, teamsFrame } from "./broadcast.js";
 
 // Stat cards (app/server/figures.py), drawn as broadcast frames (broadcast.js): lifetime figures, a head-to-head or
 // comparison, and set lists. Every number comes from the figures event; a missing one reads "not recorded", never 0.
@@ -170,8 +171,33 @@ function leaderboard(card) {
   return node;
 }
 
+// An event's top 8 as a bracket, and its matches as a list, round by round, for reading without the picture.
+function bracket(card) {
+  const node = el("section", "stat-card broadcast");
+  const holder = el("div", "bc-holder");
+  const { frame } = bracketFrame(card);
+  holder.append(scaled(frame));
+  const fit = () => fitBracket(frame);  // once it's on the page with its fonts, and again if it was laid out earlier
+  new ResizeObserver(fit).observe(holder);
+  fontsReady.then(fit);
+  const list = el("details", "set-details");
+  list.append(el("summary", null, "The top 8's matches as a list"));
+  const ol = el("ol", "set-list");
+  const rounds = [[card.winners_rounds, card.winners], [card.losers_rounds, card.losers],
+    [card.grand_rounds, card.grand.map((s) => [s])]];
+  for (const [labels, sets] of rounds) {
+    sets.forEach((round, r) => round.forEach((s) => {
+      const [a, b] = s.sides;
+      ol.append(el("li", null, `${labels[r][0]}${labels[r].slice(1).toLowerCase()}: ${a.name} ${a.score}–${b.score} ${b.name}`));
+    }));
+  }
+  list.append(ol);
+  node.append(holder, scopeBox(card.scope), list);
+  return node;
+}
+
 export function renderCards(cards) {
-  const make = { lifetime, head_to_head: versus, comparison: versus, team: teams, teams, sets, leaderboard };
+  const make = { lifetime, head_to_head: versus, comparison: versus, team: teams, teams, sets, leaderboard, bracket };
   const out = document.createDocumentFragment();
   for (const card of cards) {  // each card a background at random, kept through its mode switch
     card.background ??= BACKGROUNDS[Math.floor(Math.random() * BACKGROUNDS.length)];
