@@ -18,9 +18,11 @@ A, BIG, CM = "tournament/a/event/1v1", "tournament/big/event/1v1", "cm-1"
 ALICE, BOB = "e2d264bb-027e-44cd-b864-718b9db1b0d7", "2a1b4620-6035-43a6-a4a7-1006ad9e57a4"
 
 
-def sset(set_id, *slots, winner=None, started=None):
-    """A start.gg set; slots are (slot index, entrant ID or None, score)."""
-    return {"id": set_id, "winnerId": winner, "startedAt": started, "state": 3,
+def sset(set_id, *slots, winner=None, started=None, place=(None, None, None)):
+    """A start.gg set; slots are (slot index, entrant ID or None, score); place is (pool, round, round name)."""
+    pool, number, name = place
+    return {"id": set_id, "winnerId": winner, "startedAt": started, "state": 3, "phaseGroup": {"id": pool} if pool else None,
+            "round": number, "fullRoundText": name,
             "slots": [{"slotIndex": i, "entrant": {"id": e} if e else None,
                        "standing": {"stats": {"score": {"value": score}}}} for i, e, score in slots]}
 
@@ -49,13 +51,14 @@ class MatchesStepTest(unittest.TestCase):
         store("startgg/EventSets", sets_q, {"slug": A, "page": 2, **page}, sets_page(  # the older version of set 1007
             [sset(1007, (0, 10, 2), (1, 11, 0), winner=10)]))
         store("startgg/EventSets", sets_q, {"slug": A, "page": 1, **page}, sets_page([
-            sset(1001, (0, 10, 2), (1, 11, 1), winner=10, started=1500),
+            sset(1001, (0, 10, 2), (1, 11, 1), winner=10, started=1500, place=(55, 3, "Winners Final")),
             sset(1002, (0, 10, -1), (1, 11, None), winner=11),  # a DQ
             sset(1003, (0, 10, None), (1, 11, None), winner=11),  # a winner but no score
             sset(1004, (0, 10, None), (1, None, None)),  # a bye
             sset("preview_9_1", (0, 10, None), (1, 11, None)),  # never played
-            sset(1005, (0, 10, 3), (1, 12, 0), winner=10),  # entrant 12 is only in the entrant list
-            sset(1006, (1, 11, 0), (0, 10, 2), winner=10),  # slots listed out of order
+            sset(1005, (0, 10, 3), (1, 12, 0), winner=10, place=(55, -4, "Losers Semi-Final")),  # entrant 12 is only
+            # in the entrant list
+            sset(1006, (1, 11, 0), (0, 10, 2), winner=10, place=(55, 4, "Grand Final")),  # slots listed out of order
             sset(1008, (0, 13, 2), (1, 11, 0), winner=13)], phases=[{"id": 5, "state": "COMPLETED"}], total=8))
         store("startgg/EventSets", sets_q, {"slug": A, "page": 3, **page}, sets_page(  # the newer version of set 1007
             [sset(1007, (0, 10, 2), (1, 12, 1), winner=10)]))
@@ -75,7 +78,8 @@ class MatchesStepTest(unittest.TestCase):
                                                   {"id": "L2", "members": [{"user": {"id": BOB, "username": "bob"}}]}]}}}}})
         lineups = [{"id": "L1"}, {"id": "L2"}]
         store("challengermode/Bracket", crawl.CM_BRACKET_QUERY, {"id": CM}, {"data": {"tournament": {"stages": [{
-            "brackets": [{"rounds": [{"matchSeries": [
+            "brackets": [{"title": "Upper bracket", "rounds": [{"roundNumber": 6, "title": "Upper Quarter finals",
+                                                                 "matchSeries": [
                 {"lineups": lineups, "startedAt": "2026-08-30T17:07:52.880Z",
                  "matches": [cm_match("m0", "CANCELLED", (0, ALICE, None, None), (1, BOB, None, None)),
                              cm_match("m1", "COMPLETED", (1, BOB, 1, 2), (0, ALICE, 2, 1))]},
@@ -162,6 +166,16 @@ class MatchesStepTest(unittest.TestCase):
                          (int(datetime(2026, 8, 30, 17, 7, 52, tzinfo=timezone.utc).timestamp()),))  # the series start
         self.assertEqual(self.db.execute("SELECT name FROM players WHERE player_id = ?",
                                          (negative_id("challengermode", BOB),)).fetchone(), ("bob",))
+
+    def test_each_set_keeps_its_place_in_the_bracket(self):
+        self.run_step()
+        place = {m: rest for m, *rest in self.db.execute(
+            "SELECT match_id, bracket_group, bracket_side, round_number, round_name FROM matches")}
+        self.assertEqual(place["1001"], ["55", "winners", 3, "Winners Final"])
+        self.assertEqual(place["1005"], ["55", "losers", 4, "Losers Semi-Final"])  # start.gg's -4
+        self.assertEqual(place["1006"], ["55", "grand", 4, "Grand Final"])
+        self.assertEqual(place["1002"], [None, None, None, None])  # a set with no bracket reported
+        self.assertEqual(place["m1"], [f"{CM}/0", "winners", 7, "Upper Quarter finals"])
 
     def test_what_the_pages_held(self):
         self.run_step()

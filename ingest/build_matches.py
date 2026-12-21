@@ -39,7 +39,9 @@ from datetime import datetime
 import sources
 from build_placements import stats_api_placements
 
-MATCH_COLUMNS = "match_id, event_id, side1_score, side2_score, reported_winner_side, start_time, source, fetched_at"
+MATCH_COLUMNS = ("match_id, event_id, side1_score, side2_score, reported_winner_side, start_time, bracket_group,"
+                 " bracket_side, round_number, round_name, source, fetched_at")
+INSERT_MATCH = f"INSERT OR REPLACE INTO matches ({MATCH_COLUMNS}) VALUES ({', '.join('?' * 12)})"
 
 
 def score(slot):
@@ -49,6 +51,34 @@ def score(slot):
 def unix_time(text):
     """Seconds since 1970 from Challengermode's ISO time ('2026-08-30T17:07:52.880Z'), or None."""
     return int(datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()) if text else None
+
+
+def startgg_round(s):
+    """A start.gg set's place in its bracket: (pool, side, round number, round name). start.gg names a double
+    elimination's rounds Winners ..., Losers ... and Grand Final; its losers rounds are numbered negative."""
+    name, number = s.get("fullRoundText"), s.get("round")
+    side = ("grand" if (name or "").startswith("Grand Final") else "winners" if (name or "").startswith("Winners")
+            else "losers" if (name or "").startswith("Losers") else None)
+    group = (s.get("phaseGroup") or {}).get("id")
+    return (str(group) if group is not None else None, side, abs(number) if number is not None else None, name)
+
+
+CM_SIDES = {"upper": "winners", "lower": "losers", "grand": "grand"}  # by the first word of a bracket's title
+
+
+def cm_placed_series(event_id, tournament):
+    """Every match series of a Challengermode tournament with its place: (stage, side, round number, round name).
+    A double elimination stage's brackets are titled Upper bracket, Lower bracket and Grand finals."""
+    for index, stage in enumerate(tournament.get("stages") or []):
+        group = f"{event_id}/{index}"
+        for bracket in stage.get("brackets") or [{"rounds": stage.get("rounds") or []}]:
+            side = CM_SIDES.get(((bracket.get("title") or "").split() or [""])[0].lower())
+            for rnd in bracket.get("rounds") or []:
+                number = rnd.get("roundNumber")
+                place = (group, side, number + 1 if number is not None else None, rnd.get("title"))
+                yield from ((s, place) for s in rnd.get("matchSeries") or [] if s)
+        for group_ in stage.get("groups") or []:
+            yield from ((s, (group, None, None, None)) for s in group_.get("matchSeries") or [] if s)
 
 
 def cm_series(tournament):
@@ -147,14 +177,14 @@ def startgg_matches(build, starts, counts):
                 repeats.append((match_id,))
             stored.add(match_id)
             matches.append((match_id, event_id, *scores, 1 + entrants.index(winner) if winner in entrants else None,
-                            s.get("startedAt"), "startgg", fetched_at))
+                            s.get("startedAt"), *startgg_round(s), "startgg", fetched_at))
             sides = [who.players_of(event_id, str(e)) for e in entrants]
             both = set(sides[0]) & set(sides[1])
             counts["start.gg sets with a player on both sides"] += bool(both)
             players += [(match_id, side, pid) for side, pids in ((1, sides[0]), (2, sides[1])) for pid in pids
                         if not (side == 2 and pid in both)]
         db.executemany("DELETE FROM match_players WHERE match_id = ?", repeats)  # a newer response replaces a set
-        db.executemany(f"INSERT OR REPLACE INTO matches ({MATCH_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", matches)
+        db.executemany(INSERT_MATCH, matches)
         db.executemany("INSERT OR IGNORE INTO match_players (match_id, side, player_id) VALUES (?, ?, ?)", players)
     db.executemany("UPDATE event_sources SET reported_sets = ?, state = COALESCE(?, state),"
                    " fetched_at = MAX(fetched_at, ?) WHERE event_id = ?",
@@ -184,7 +214,7 @@ def cm_matches(build, starts, counts):
         if event_id not in starts:
             continue
         matches, players, seen, unlisted, empty = [], [], set(), set(), 0
-        for series in cm_series(response.body["data"].get("tournament") or {}):
+        for series, place in cm_placed_series(event_id, response.body["data"].get("tournament") or {}):
             seen.update(m["id"] for m in series.get("matches") or [] if m)
             lineups = [lineup for lineup in series.get("lineups") or [] if lineup]
             unlisted.update(lineup.get("id") for lineup in lineups if lineup.get("id") not in rosters.get(event_id, ()))
@@ -203,7 +233,8 @@ def cm_matches(build, starts, counts):
                     counts["Challengermode forfeits (stored 0-0)"] += 1
                 first = [n for n, r in results.items() if r.get("placement") == 1]
                 matches.append((match["id"], event_id, *scores, first[0] + 1 if len(first) == 1 and first[0] in (0, 1)
-                                else None, unix_time(series.get("startedAt")), "challengermode", response.fetched_at))
+                                else None, unix_time(series.get("startedAt")), *place, "challengermode",
+                                response.fetched_at))
                 for lineup in match.get("lineups") or []:
                     for member in lineup.get("members") or []:
                         uid = ((member.get("user") or {}).get("id") or "").lower()
@@ -211,7 +242,7 @@ def cm_matches(build, starts, counts):
                             pid = build.players.resolve("challengermode", uid, usernames.get(uid),
                                                         (starts[event_id], response.fetched_at))
                             players.append((match["id"], lineup["number"] + 1, pid))
-        db.executemany(f"INSERT OR REPLACE INTO matches ({MATCH_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", matches)
+        db.executemany(INSERT_MATCH, matches)
         db.executemany("INSERT OR IGNORE INTO match_players (match_id, side, player_id) VALUES (?, ?, ?)", players)
         found[event_id] = (len(seen), len(unlisted), empty)  # responses come oldest first, so the newest stays
     db.executemany("UPDATE event_sources SET sets_seen = ?, entrants_unknown = ?, series_without_match = ?"

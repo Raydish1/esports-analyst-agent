@@ -185,6 +185,12 @@ CREATE TABLE matches (
                                WHEN side1_score > side2_score THEN 1
                                WHEN side2_score > side1_score THEN 2 END) VIRTUAL,   -- NULL for 0-0
   start_time            INTEGER,           -- start.gg startedAt / Challengermode series startedAt, when reported
+  bracket_group         TEXT,              -- the bracket it was played in: a start.gg pool (phaseGroup ID), or a
+                                           -- Challengermode stage ('<event ID>/<stage index>')
+  bracket_side          TEXT,              -- 'winners' | 'losers' | 'grand' in an elimination bracket; NULL elsewhere
+  round_number          INTEGER,           -- its round on its side, counting up toward the final (start.gg's losers
+                                           -- rounds are negative there: their number here is positive)
+  round_name            TEXT,              -- the round as the platform names it ('Winners Semi-Final', 'Lower Round 13')
   legends_json          TEXT,              -- per side, per game, when reported (Phase 3)
   maps_json             TEXT,
   source                TEXT NOT NULL,     -- 'startgg' (sets) | 'challengermode' (matches)
