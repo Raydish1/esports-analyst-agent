@@ -2,10 +2,10 @@
 
 Cortex is an agent that answers questions about the history of official Brawlhalla esports events. A caster, producer or player asks a question in plain English, such as "where did this team place at the last tournament?". The agent looks the answer up in a database of every official result since 2017, checks its own answer in code, and can draw the answer as a broadcast-style stat card.
 
-This is the capstone project for the CMU Agentic AI program.
+Cortex began as my capstone project for the CMU Agentic AI program. It's now a personal project that keeps improving from what people ask it on the live site.
 
-- **Hosted demo:** https://brawlhalla-cortex.fly.dev plays recorded answers and serves the MCP server. It runs no model, so it can't answer new questions.
-- **Static demo:** https://raydish1.github.io/esports-analyst-agent/ plays the same recorded answers.
+- **Live site:** https://brawlhalla-cortex.fly.dev answers new questions with Google's Gemini on its free tier, and serves the MCP server. Each visitor can ask 30 questions an hour, and the free tier caps how many questions the site answers in a day.
+- **Static demo:** https://raydish1.github.io/esports-analyst-agent/ plays recorded answers, with no model behind it.
 
 **Presentation video** (about 10 minutes, with a live demo). Select the image to watch it on YouTube.
 
@@ -13,7 +13,7 @@ This is the capstone project for the CMU Agentic AI program.
 
 ## Use Cortex from your own model
 
-Cortex is also an MCP server, so you can connect your own AI assistant to its data and its stat cards. The server is always on at https://brawlhalla-cortex.fly.dev/mcp/. It has 19 tools: the agent's 14 tools for looking up players, events and results, and 5 tools that return broadcast-style cards as images.
+Cortex is also an MCP server, so you can connect your own AI assistant to its data and its stat cards. The server is always on at https://brawlhalla-cortex.fly.dev/mcp/. It has 20 tools: the agent's 14 tools for looking up players, events and results, and 6 tools that return broadcast-style cards as images.
 
 To connect Claude Code, run this command:
 
@@ -30,7 +30,7 @@ Your model writes its own answers. Cortex's checks on names and numbers run only
 - It answers questions about players, head-to-heads, events, rankings and 2v2 teams at the 622 official events since 2017.
 - It turns names written casually ("marckiemoo", "balloonboy", "bcx 2022") into the right player or event. When a name could mean several players, it asks which one.
 - It says when the data can't answer a question. A missing earnings figure isn't $0, and a cancelled event wasn't held.
-- It draws player, head-to-head, sets, team and leaderboard cards in the style of the official broadcasts. Code fills each card from the query results.
+- It draws player, head-to-head, sets, team, leaderboard and bracket cards in the style of the official broadcasts. Code fills each card from the query results.
 - An MCP server gives other models the same tools and cards.
 
 ## Results
@@ -52,7 +52,7 @@ The agent was tuned on the 45 questions, and the held-out set of 16 can't measur
 The agent is a single ReAct loop. These are its parts:
 
 - **The database.** A builder makes a SQLite database from the official Brawlhalla Esports Stats API, start.gg and Challengermode. A build goes live only if its checks pass. Sixteen views hold the counting rules, such as "a disqualification is neither a win nor a loss".
-- **The loop.** [`agent/react.py`](agent/react.py) runs qwen3:30b through Ollama, with thinking on, for at most 8 steps.
+- **The loop.** [`agent/react.py`](agent/react.py) runs the model for at most 8 steps. On the live site the model is a pool of Gemini's free-tier models ([`agent/pool.py`](agent/pool.py)). Locally it can also be qwen3:30b through Ollama, with thinking on, or Claude Sonnet through the Anthropic API.
 - **The tools.** `resolve_player` and `resolve_event` turn names into IDs. `run_sql` runs one read-only query with a 30-second limit. Eleven template tools in [`agent/templates.py`](agent/templates.py) hold tested SQL for common questions.
 - **Retrieval.** Chroma stores 36 worked examples of a question and its SQL ([`agent/examples/examples.toml`](agent/examples/examples.toml)). The model sees the 3 that are closest to the question.
 - **The checks.** Before the user sees an answer, code checks every name, ID and number in it against the tool results. A draft that fails goes back to the model once, and a claim that still fails is removed.
@@ -66,7 +66,7 @@ The agent is a single ReAct loop. These are its parts:
 2. Read [`docs/agent-walkthrough.md`](docs/agent-walkthrough.md) to see how the agent works.
 3. Open [`eval/questions/questions.toml`](eval/questions/questions.toml) for the 45 questions and their verified answers. The verdicts for each run are in [`eval/results/`](eval/results/), for example `20261121-final-questions-judgments.toml`.
 4. Run the tests (see below). They need no database and no model.
-5. Try the [hosted demo](https://brawlhalla-cortex.fly.dev).
+5. Try the [live site](https://brawlhalla-cortex.fly.dev).
 
 The experiment log has one entry for each experiment, newest first. Each entry gives the setup, the results and the decision.
 
@@ -99,14 +99,14 @@ python -m unittest discover -s tests
 
 ### Try Cortex without building anything
 
-The fastest way to try Cortex is to connect your own model to the hosted MCP server, as [Use Cortex from your own model](#use-cortex-from-your-own-model) describes. The server has the full database, so your model can look up any player, event or record and draw the stat cards. The live demo in the presentation ran on a local model on my own computer, which you can't connect to, and the hosted demo page only plays recorded answers.
+The fastest way to try Cortex is the [live site](https://brawlhalla-cortex.fly.dev). You can also connect your own model to the hosted MCP server, as [Use Cortex from your own model](#use-cortex-from-your-own-model) describes. The server has the full database, so your model can look up any player, event or record and draw the stat cards.
 
 ### Run the agent
 
-To run Cortex's own agent, you need the model and the database on your own machine. The database isn't in this repository: API responses and the built database stay out of git (see [`DATA.md`](DATA.md)). To build it, you need API credentials for the Stats API, start.gg and Challengermode.
+To run Cortex's own agent, you need the database on your own machine, and a model: Gemini's free tier or your own Ollama server. The database isn't in this repository: API responses and the built database stay out of git (see [`DATA.md`](DATA.md)). To build it, you need API credentials for the Stats API, start.gg and Challengermode.
 
 1. Install the packages, as for the tests.
-2. Copy `.env.example` to `.env`, and fill in the API credentials and `OLLAMA_BASE_URL`, the address of an Ollama server with `qwen3:30b` and `nomic-embed-text`.
+2. Copy `.env.example` to `.env`, and fill in the API credentials and a model. `GEMINI_API_KEY` uses Gemini, the default, with a free key from Google AI Studio. `OLLAMA_BASE_URL` is the address of an Ollama server with `qwen3:30b` and `nomic-embed-text`.
 3. Fetch the data. Each stage resumes where it stopped. The full fetch takes several hours, and [`docs/build-plan.md`](docs/build-plan.md) gives the order.
 
    ```bash

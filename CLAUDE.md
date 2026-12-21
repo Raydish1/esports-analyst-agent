@@ -1,7 +1,7 @@
 # esports-analyst-agent
 
 ## Project
-An agentic text-to-SQL data analyst for esports data, currently focused on Brawlhalla. Users ask questions in plain English; the agent explores the database schema, writes and runs SQL, verifies the results, and explains the answer with a chart when useful. This is a capstone for a CMU agentic AI course.
+An agentic text-to-SQL data analyst for esports data, currently focused on Brawlhalla. Users ask questions in plain English; the agent explores the database schema, writes and runs SQL, verifies the results, and explains the answer with a chart when useful. It began as a capstone for a CMU agentic AI course, now submitted. Since 2026-12-21 it's a personal, public project that keeps improving from users' feedback on the live site, https://brawlhalla-cortex.fly.dev.
 
 ## Data source
 The official Brawlhalla Esports Stats API (docs: https://www.docs.brawltools.com/v2/pages/). This is NOT the in-game Brawlhalla API at api.brawlhalla.com; do not use that one. The start.gg and Challengermode APIs add former player names, prize payouts and bracket details, and Esports Earnings fills gaps in career earnings.
@@ -9,10 +9,15 @@ The official Brawlhalla Esports Stats API (docs: https://www.docs.brawltools.com
 ## Data terms
 The Stats API, start.gg and Challengermode have given permission to use their data publicly (2026-11-17, [`DATA.md`](DATA.md)). That isn't permission to redistribute it here: API responses and the built database (`data/`) must never be committed. The repo is public since 2026-11-19 (the user's decision): the hand-made files in `curation/` and the event list in the schema proposal's appendix are committed, with event names and IDs from the API, and so is the Esports Earnings snapshot, which the three sources' permission doesn't cover (the user chose to publish it as is).
 
-## Planned stack
-Python, LangGraph, SQLite or Postgres, a local open-source model via Ollama as the primary model, Streamlit for the demo. The fetcher is Python too: a small HTTP client, not the Node SDK (`@bmg-esports/sdk`), which hides status codes, has a fixed 5-second timeout and never retries. `ingest/survey_api.mjs` stays only as an exploration tool.
+## Stack
+Python and SQLite. The agent is its own ReAct loop (`agent/react.py`); LangGraph runs only the three-agent experiment (`agent/pipeline.py`). The web app (`app/`) is a FastAPI server and a static page, hosted on Fly. Models: a pool of Gemini's free-tier models (`agent/pool.py`), the default everywhere (`LLM_PROVIDER` overrides); qwen3:30b on an Ollama server; claude-sonnet-5-5 through the Anthropic API. The fetcher is Python too: a small HTTP client, not the Node SDK (`@bmg-esports/sdk`), which hides status codes, has a fixed 5-second timeout and never retries. `ingest/survey_api.mjs` stays only as an exploration tool.
 
-## Project status (2026-11-22)
+## Project status (2026-12-21)
+**Now: a personal, public project** (2026-12-21). The capstone is submitted. The live site answers new questions with Gemini's free tier ([`docs/public-demo.md`](docs/public-demo.md)), and what people ask it drives the changes.
+- **The freeze is lifted** (2026-12-21, the user's decision): the agent changes again. The evaluation set on eval-v1 stays the regression check, and the live site's transcripts (`/data/experiments/web/` on the Fly volume) are where new misses come from.
+- `main` is the public default branch. Work goes on `claude/web-app`, which holds everything, pushed after each commit; `main` is fast-forwarded to it when the user asks.
+- The rest of this section is the capstone's history, kept for its decisions.
+
 **Phase 1 of the schema proposal's implementation plan (§9) is done and merged into `main`** (2026-10-07).
 - The builder makes the database from the fetched cache and `curation/`, as [`docs/build-plan.md`](docs/build-plan.md) describes.
 - The frozen snapshot `eval-v1` (build `20261007T230135Z`, commit 51e98be) is the evaluation's database.
@@ -145,7 +150,7 @@ Python, LangGraph, SQLite or Postgres, a local open-source model via Ollama as t
   - M1: the prompt says the data's latest results are from the snapshot's newest date (2026-09-27), so no event reads as still to come; two players' record reads as against each other unless the question says partners or team, the answer saying which, with a refusal once of `team_results` with a partner (`scope.RECORD_WITH`);
   - M4: a recheck that still calls no tool has the loop run the calls the questioned answer rested on (`react.rested_on`: the call whose result holds the disputed numbers, or `player_results` for a disputed card); a follow-up naming players after a ranking keeps its measure (`settling.ranking`); request words such as "analyze" aren't content words (`mentions.REQUEST`);
   - M5: a misspelling of a name a tool returned is put right in code and traced (`react.spelled_right`): on 921 recorded answers, 3 swaps, all real.
-- **The final measurement** (2026-11-21, qwen3:30b at 0b7ee3d, seeds 0-2; the log's entry "the final measurement, and a summary of the results", which the report cites). **After it the agent changes only for bugs** (the user's decision).
+- **The final measurement** (2026-11-21, qwen3:30b at 0b7ee3d, seeds 0-2; the log's entry "the final measurement, and a summary of the results", which the report cites). **After it the agent changed only for bugs** (the user's decision, until the freeze was lifted on 2026-12-21).
   - The 45 questions by hand: 113 of 135 runs right (84%), 14 partly; 34 of 45 right in every seed. On 2026-11-08 (qwen3:8b): 94 of 135 (70%) and 25 of 45. Automatic stages 129 of 135; 20.0 s of model time per run.
   - The 19 conversations: 120 of 144 turns pass every check (83%), 126 of 144 right by hand; c1-c7 55 of 60. 110 of 144 on 2026-11-21 morning, rescored with today's checks.
   - The audit set: 158 of 162 turns (98%), from 137.
@@ -181,7 +186,7 @@ Python, LangGraph, SQLite or Postgres, a local open-source model via Ollama as t
   - a tool's name cut out of an answer leaves a space (`claim_check.cut`): 5 final answers of the final run change, each by a space ("confirmed by thewith top=1");
   - the prompt's own facts about the data, its first year and its newest results' date, are evidence for every answer (`react.prompt_facts`, `Shown.standing`; the user's decision on the question open since 2026-11-18). Of the final run's 69 check records with flagged numbers, 16 no longer fire (q34's six among them) and 2 fire for "$0" only. The conversation scorer counts the same facts;
   - the question's spelling isn't swapped where the answer already writes the player's name or display: of 2,909 recorded turns, 11 drafts change, each a doubled ending ("Dragon!!" in c13 turn 3, the final run's 3 seeds among them; "Moni--" in c22 turn 2), and every other swap stays.
-- **The agent is frozen** (2026-11-22, the user's decision): no more prompt or check changes, only fixes for bugs that break a live answer. The log's final entry ends with a section on everything changed after the final measurement, for the report.
+- **The agent was frozen** (2026-11-22, the user's decision; lifted 2026-12-21): no more prompt or check changes, only fixes for bugs that break a live answer. The log's final entry ends with a section on everything changed after the final measurement, for the report.
 - **Three changes from a live comparison** (2026-11-22, 20b593d, c502d16 and 572081a, the user's request after the freeze; in the log):
   - `rank_pairs`' 2v2 refusal points to run_sql on v_match_results, each match's side a team;
   - worked example ex36, the two 2v2 teams that played each other most (gdsandstorm and Boomie against Cody Travis and Phazon, 25 sets, on eval-v1);
@@ -480,7 +485,7 @@ Decisions so far: the domain definitions below, plus these.
   - Outside NA, flag the high-impact cases the user may not know well, so they can ask someone from that scene.
 - SEA League Week 1/4 (2026-10-06): start.gg's standings put 24 entrants in 1st place, so `events.csv` marks it `placements_unreliable` (see the domain definitions). It needs no check exception: the winners check skips such an event.
 
-Next step: **the report**, citing the log's final entry ("the final measurement, and a summary of the results"), whose last section lists what changed after it. The agent is frozen (2026-11-22, the user's decision): no prompt or check changes, only fixes for bugs that break a live answer.
+Next step: **improving the agent from the live site's feedback.** The report is submitted, and the freeze is lifted (2026-12-21). The open items below are from the capstone.
 - The final run's 130 drafted verdicts on the 45 questions (`eval/results/20261121-final-questions-judgments.toml`) were confirmed by the user (2026-11-22): 113 of 135 right stands as reviewed. Still open: verifying c14-c19.
 - 2026-11-22: the targeted run of the additions and the Sonnet experiment are in the log. The Sonnet verdicts and the final conversations' hand count (126 of 144) were confirmed by the user (2026-11-22). Waiting on the user: deciding on q12's names-correction bug; a rerun of the live comparison's two phrasings (qwen3:30b, seeds 0-2, about 5 minutes); verifying c20-c24, and reviewing the targeted run's drafts (`eval/results/20261122-targeted-questions-judgments.toml`); reviewing Checkpoint 5's drafted verdicts (`eval/results/20261122-checkpoint5-*-judgments.toml`) and its two findings (the names correction's swap inside "formerly Godly", the answer check reading "SteelSeries" as a name).
 - The run worktree (`C:\Users\Rayhan\esports-analyst-agent-runs`) can be removed (`git worktree remove --force`). The web app's servers share `data/rag/chroma`, so a run of a different example bank gets a store of its own (a worktree with its own `data/rag`), and a restart of the web app rebuilds its store. Time templates with the agent's x64 Python (`py -3.14`), which is slower than the ARM64 one.

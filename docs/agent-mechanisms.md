@@ -541,8 +541,8 @@ All dated 2026-11-20. The user said to make the design calls and take the simple
 
 ## Waiting on the user
 
-- Nothing for the agent. It's frozen since 2026-11-22 (the user's decision): no prompt or check changes, only fixes
-  for bugs that break a live answer, and what the user asks for.
+- Nothing for the agent's freeze: it was frozen on 2026-11-22, and the freeze was lifted on 2026-12-21 (the user's
+  decision). The agent changes again, from the live site's feedback.
 - A rerun of the live comparison's two phrasings with qwen3:30b, seeds 0-2 (about 5 minutes). It would measure the
   answer check's plain names and ex36's note, both built and replayed offline on 2026-11-22.
 - Checkpoint 5's measurement (2026-11-22): reviewing the drafted verdicts of `20261122-checkpoint5-pipeline` and

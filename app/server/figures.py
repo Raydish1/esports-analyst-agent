@@ -44,8 +44,8 @@ COUNTS = ("results", "first", "second", "third", "top8", "top32")
 SCOPE = "All official events, regional championships included. 1v1 and 2v2 counted together unless you pick one."
 CREW = "Crew battles count as 1v1."
 EARNINGS = "SELECT earnings_usd, source, as_of FROM v_career_earnings WHERE player_id = ?"
-# Top 32s by mode, counted on v_results as player_results counts its top 8s (agent/ is frozen for the final runs, so the
-# column isn't added there: the model's observations stay the same). Placements are bucketed (17, 25, 33 on start.gg;
+# Top 32s by mode, counted on v_results as player_results counts its top 8s (here rather than as a player_results
+# column, which would change the model's observations). Placements are bucketed (17, 25, 33 on start.gg;
 # 22, 27, 32 on some Challengermode events), so <= 32 is the top 32 on both.
 TOP32 = "SELECT mode, SUM(placement <= 32) FROM v_results WHERE player_id = ? GROUP BY mode"
 EVENT_SETS = ("SELECT start_date, winner_name, winner_id, winner_placement, loser_name, loser_id, loser_placement,"
