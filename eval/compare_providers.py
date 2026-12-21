@@ -65,7 +65,7 @@ def available(names, ollama_up):
     return out
 
 
-def run(names, run_id, examples_on, log=print):
+def run(names, run_id, examples_on, log=print, ids=IDS, pause=0):
     react.load_env()
     up = providers.ollama_up()
     embed = providers.embedding() if os.environ.get("RETRIEVAL_EMBED") else ("ollama" if up else "gemini")
@@ -73,7 +73,7 @@ def run(names, run_id, examples_on, log=print):
     tools = react.Tools()
     out = RAW / run_id
     out.mkdir(parents=True, exist_ok=True)
-    asked = questions()
+    asked = questions(ids)
     for provider, why in available(names, up):
         if why:
             log(f"{provider.name}: skipped ({why})")
@@ -84,9 +84,11 @@ def run(names, run_id, examples_on, log=print):
         (out / f"{provider.name}-header.json").write_text(json.dumps({**header, "backend": provider.name,
                                                                       "arm": "on" if examples_on else "off"},
                                                                      indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-        for q in asked:
+        for n, q in enumerate(asked):
             if q["id"] in done:
                 continue
+            if n and pause:  # a model allowing a few requests a minute: no question is refused and asked again
+                time.sleep(pause)
             for attempt in range(1, TRIES + 1):
                 begun = time.monotonic()
                 trace = react.run(q["question"], tools, ask=provider.make(), retriever=retriever, log=lambda *_: None,
@@ -114,15 +116,15 @@ def report(run_id):
     import sqlite3
     import harness  # after the held-out stub, so only the evaluation set's checks load
     folder = RAW / run_id
-    asked = questions()
     db = sqlite3.connect(react.SNAPSHOT.resolve().as_uri() + "?mode=ro", uri=True)
     names = dict(db.execute("SELECT player_id, name FROM players"))
     runs = {}
     for path in sorted(folder.glob("*.jsonl")):
         traces = {t["id"]: t for t in map(json.loads, path.read_text(encoding="utf-8").splitlines())}
         runs[path.stem] = {q["id"]: (traces[q["id"]], harness.stage1(q, traces[q["id"]], db),
-                                     harness.stage2(q, traces[q["id"]], names)) for q in asked if q["id"] in traces}
+                                     harness.stage2(q, traces[q["id"]], names)) for q in questions() if q["id"] in traces}
     db.close()
+    asked = [q for q in questions() if any(q["id"] in found for found in runs.values())]
     lines = [f"# Providers side by side: run {run_id}", "",
              "The same agent, tools, prompt and retrieval on eval-v1, one conversation per question, seed 0"
              " (eval/compare_providers.py). Stage 1: the names and events were looked up right. Stage 2: the results"
@@ -171,12 +173,15 @@ def main(argv=None):
                     help=f"{', '.join(providers.NAMES)}, or gemini:<model>")
     go.add_argument("--run", help="the run's name (default: <UTC time>-providers); an existing run resumes")
     go.add_argument("--examples", choices=["on", "off"], default="on")
+    go.add_argument("--ids", nargs="+", choices=IDS, default=IDS, help="some of the 10 questions")
+    go.add_argument("--pause", type=float, default=0, help="seconds between questions, for a model with a small"
+                                                           " per-minute limit")
     show = commands.add_parser("report", help="write the side-by-side page for a run")
     show.add_argument("run")
     args = parser.parse_args(argv)
     if args.command == "run":
         run_id = args.run or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-providers"
-        run(args.providers, run_id, args.examples == "on")
+        run(args.providers, run_id, args.examples == "on", ids=args.ids, pause=args.pause)
         report(run_id)
         print(f"eval/results/{run_id}-providers.md")
     else:
