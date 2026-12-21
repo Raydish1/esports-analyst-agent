@@ -1,10 +1,13 @@
 import sys
+import threading
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "agent"))
 sys.path.insert(0, str(ROOT / "app" / "server"))
+import events  # noqa: E402
+import pool  # noqa: E402
 import replay  # noqa: E402
 import worker as workers  # noqa: E402
 
@@ -158,6 +161,70 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue(finished)
         self.assertEqual([e["type"] for _, e in found], ["answer", "done"])
         self.assertEqual([n for n, _ in found], [3, 4])
+
+
+class PoolAgent(FakeAgent):
+    """An agent on the model pool: claim() gives its answers in turn (pool.Full: no room), then True."""
+
+    def __init__(self, *answers):
+        super().__init__()
+        self.answers = list(answers)
+
+    def claim(self):
+        return self.answers.pop(0) if self.answers else True
+
+
+class RoomTest(unittest.TestCase):
+    """The head of the line starts only when its model has room, several questions run at once."""
+
+    def setUp(self):
+        self.clock = Clock()
+
+    def ask(self, *answers):
+        agent = PoolAgent(*answers)
+        worker = workers.Worker(lambda: agent, clock=self.clock, wait_for_model=60)
+        return worker, agent, worker.submit(worker.open().id, "one")
+
+    def test_the_head_waits_for_room_hears_so_and_starts_when_there_is(self):
+        worker, agent, job = self.ask(pool.Full("minute"), pool.Full("minute"))
+        self.assertFalse(worker.run_next())
+        self.clock.now = 30
+        self.assertFalse(worker.run_next())
+        self.assertTrue(worker.run_next())
+        self.assertEqual(types(job), ["queued", "waiting", "started", "thinking", "answer", "done"])
+
+    def test_a_head_that_waits_a_minute_is_told_the_site_is_busy(self):
+        worker, agent, job = self.ask(*[pool.Full("minute")] * 3)
+        worker.run_next()
+        self.clock.now = 60
+        worker.run_next()
+        self.assertEqual(job.events[-2], events.error(events.BUSY))
+        self.assertEqual((agent.asked, job.finished, job.session.busy), ([], True, False))
+
+    def test_every_models_day_used_is_tomorrow_at_once(self):
+        worker, agent, job = self.ask(pool.Full("day"))
+        worker.run_next()
+        self.assertEqual(types(job), ["queued", "waiting", "error", "done"])
+        self.assertEqual(job.events[2]["message"], events.TOMORROW)
+
+    def test_questions_from_different_conversations_run_at_once(self):
+        started, go = threading.Semaphore(0), threading.Event()
+
+        class Slow(FakeAgent):
+            def ask(self, question, emit):
+                started.release()
+                go.wait(10)
+                return super().ask(question, emit)
+        worker = workers.Worker(Slow, workers=2).start()
+        jobs = [worker.submit(worker.open().id, q) for q in ("one", "two", "three")]
+        self.assertTrue(started.acquire(timeout=10) and started.acquire(timeout=10))  # two at once
+        self.assertFalse(started.acquire(timeout=0.3))  # the third waits for a worker
+        self.assertEqual(jobs[2].events[-1], {"type": "queued", "position": 1, "ahead": 2})
+        go.set()
+        for job in jobs:
+            while not job.wait(len(job.events), 10)[1]:
+                pass
+        self.assertEqual([types(j)[-2:] for j in jobs], [["answer", "done"]] * 3)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,11 @@
-"""One worker thread answering questions in order, a queue for those waiting, and the conversations they belong to.
+"""Worker threads answering questions in the order they came, several at once (2026-12-21; a conversation still asks one
+at a time), a queue for those waiting, and the conversations they belong to.
 
-A job keeps every event it sent, numbered, so a page that reconnects gets what it missed (the event stream's
-Last-Event-ID). A waiting job hears its position whenever it changes.
+The question at the head of the line starts when a worker is free and its model has room for it (the agent's claim:
+the model pool's, pool.py), so the questions answered at once never overbook a model's minute. Until then it waits,
+and hears so, up to WAIT_FOR_MODEL seconds, then ends with the busy message; or at once with the come-back-tomorrow
+one when every model's day is used. A job keeps every event it sent, numbered, so a page that reconnects gets what it
+missed (the event stream's Last-Event-ID). A waiting job hears its position whenever it changes.
 """
 
 import collections
@@ -17,6 +21,8 @@ MAX_WAITING = 20
 CONVERSATIONS = 50
 IDLE_SECONDS = 30 * 60
 JOB_SECONDS = 10 * 60  # how long a finished job's events are kept for a page to read
+WORKERS = 4  # questions answered at once: two free models at 12 requests a minute take about 8 questions a minute
+WAIT_FOR_MODEL = 60  # seconds the head of the line waits for a model with room before it's told the site is busy
 
 
 class Full(RuntimeError):
@@ -32,7 +38,7 @@ class Job:
         self.id, self.session, self.question = secrets.token_urlsafe(12), session, question
         self.debug = debug  # asked with the Debug switch on: the agent streams its thinking (runner.Agent.chat)
         self.events, self.finished, self.ended = [], False, None
-        self.position = None
+        self.position, self.waiting_since = None, None
         self.changed = threading.Condition()
 
     def emit(self, event):
@@ -63,12 +69,13 @@ class Session:
 
 class Worker:
     def __init__(self, make_agent, max_waiting=MAX_WAITING, conversations=CONVERSATIONS, idle=IDLE_SECONDS,
-                 clock=time.monotonic):
+                 clock=time.monotonic, workers=WORKERS, wait_for_model=WAIT_FOR_MODEL):
         self.make_agent, self.max_waiting, self.max_conversations, self.idle, self.clock = (
             make_agent, max_waiting, conversations, idle, clock)
+        self.workers, self.wait_for_model = workers, wait_for_model
         self.sessions, self.jobs, self.waiting = {}, {}, collections.deque()
         self.lock = threading.Condition()
-        self.thread, self.running = None, None
+        self.threads, self.running = [], set()
 
     # Conversations
 
@@ -117,7 +124,7 @@ class Worker:
         for i, job in enumerate(self.waiting, start=1):
             if job.position != i:
                 job.position = i
-                job.emit({"type": "queued", "position": i, "ahead": i - 1 + (self.running is not None)})
+                job.emit({"type": "queued", "position": i, "ahead": i - 1 + len(self.running)})
 
     def figures(self, job):
         """The answer's stat cards, after the answer, so they never delay it. A card that fails is left out."""
@@ -143,24 +150,60 @@ class Worker:
             return self.jobs.get(job_id)
 
     def start(self):
-        self.thread = threading.Thread(target=self.loop, name="agent-worker", daemon=True)
-        self.thread.start()
+        for n in range(self.workers):
+            self.threads.append(threading.Thread(target=self.loop, name=f"agent-worker-{n + 1}", daemon=True))
+            self.threads[-1].start()
         return self
 
     def loop(self):
         while True:
             self.run_next(block=True)
 
-    def run_next(self, block=False):
-        """Run the next waiting job. Without block, return False at once if there's none."""
+    def next_job(self, block):
+        """The head of the line once it can start, or None (without block) when none can now. A head whose model has
+        no room waits, up to wait_for_model seconds, then ends with the busy message, or at once with tomorrow's."""
         with self.lock:
-            while not self.waiting:
+            while True:
+                if not self.waiting:
+                    if not block:
+                        return None
+                    self.lock.wait()
+                    continue
+                job = self.waiting[0]
+                full = self.room(job)
+                if full is None:
+                    self.waiting.popleft()
+                    self.running.add(job)
+                    job.position = 0
+                    self.positions()
+                    return job
+                now = self.clock()
+                if job.waiting_since is None:
+                    job.waiting_since = now
+                    job.emit(events.waiting())
+                if full.kind == "day" or now - job.waiting_since >= self.wait_for_model:
+                    self.waiting.popleft()
+                    self.positions()
+                    job.session.busy = False
+                    job.emit(events.unplaced(full.kind))
+                    job.finish()
+                    continue
                 if not block:
-                    return False
-                self.lock.wait()
-            job = self.running = self.waiting.popleft()
-            job.position = 0
-            self.positions()
+                    return None
+                self.lock.wait(timeout=1.0)  # a model's minute frees with time, and an ending question notifies
+
+    @staticmethod
+    def room(job):
+        """None when the job's model has room for it now (claimed), else why not (pool.Full)."""
+        claim = getattr(job.session.agent, "claim", None)
+        got = claim() if claim else True
+        return None if got is True else got
+
+    def run_next(self, block=False):
+        """Run the next job that can start. Without block, return False at once if there's none."""
+        job = self.next_job(block)
+        if job is None:
+            return False
         try:
             job.emit({"type": "started"})
             job.emit(job.session.agent.ask(job.question, job.emit, **({"debug": True} if job.debug else {})))
@@ -175,8 +218,9 @@ class Worker:
                                   " starts over."))
         finally:
             with self.lock:
-                self.running = None
+                self.running.discard(job)
                 job.session.busy, job.session.used = False, self.clock()
+                self.lock.notify_all()
             job.finish()
         return True
 

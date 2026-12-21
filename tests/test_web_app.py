@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import threading
 import unittest
 import urllib.error
 from pathlib import Path
@@ -17,6 +18,7 @@ import react  # noqa: E402
 import replay  # noqa: E402
 import events  # noqa: E402
 import runner  # noqa: E402
+import worker as workers  # noqa: E402
 from test_agent import Fixture, Scripted, reply  # noqa: E402  the tiny database and a scripted model
 
 QUESTION = "How many results has megd?"
@@ -222,6 +224,28 @@ class LiveTest(Fixture):
         self.assertIn(said, agent.conversation.current[-1]["content"])
         (transcript,) = self.folder.glob("*.jsonl")
         self.assertIn(said, json.loads(transcript.read_text(encoding="utf-8"))["shown"])
+
+    def test_two_questions_at_once_each_hear_only_their_own_tool_calls(self):
+        both = threading.Barrier(2, timeout=10)
+
+        def chat_for(name):
+            script = Scripted(reply(calls=[("resolve_player", {"name": name})]), reply("Done."))
+
+            def chat(messages, **model):
+                if not script.sent:
+                    both.wait()  # both questions are under way before either calls a tool
+                return script(messages, **model)
+            return chat
+        made = iter([chat_for("megd"), chat_for("raydish")])
+        backends = {"qwen": runner.Backend("qwen", lambda: next(made), {"model": "q", "think": True, "seed": 0})}
+        source = runner.Live(None, HEADER, self.folder, backends=backends)
+        queue = workers.Worker(lambda **o: runner.Agent(self.tools, source, **o), workers=2).start()
+        jobs = [queue.submit(queue.open().id, f"how many results has {name}?") for name in ("megd", "raydish")]
+        for job in jobs:
+            while not job.wait(len(job.events), 10)[1]:
+                pass
+        heard = [[e["label"] for e in job.events if e["type"] == "tool_started"] for job in jobs]
+        self.assertEqual(heard, [[events.tool_label("resolve_player", {"name": n}, {})] for n in ("megd", "raydish")])
 
     def test_a_conversation_keeps_the_model_it_was_opened_with(self):
         qwen = Scripted(reply("from qwen"))

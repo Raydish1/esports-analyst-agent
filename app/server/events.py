@@ -389,17 +389,33 @@ def suggestion_reply(groups, chosen):
     return ", ".join(f"{g['options'][chosen[g['name']]]['reply']} for {g['name']}" for g in groups)
 
 
-BUSY = "Cortex is busy right now: its free model has hit its limit for the moment. Try again in a minute."
+BUSY = "Cortex is busy right now: its free models are at their limit for the moment. Try again in a minute."
+TOMORROW = ("Cortex has used today's free answers. They start again at midnight Pacific time (3 a.m. Eastern), so"
+            " try again then.")
 DOWN = "The model didn't answer this time (its service had an error). Try again in a minute."
+WAITING = "Waiting for a free model"
 
 
 def problem_for(outcome):
     """What the page says for a question with no answer. A model's rate limit (gemini_chat.RATE_LIMITED, or the
-    Anthropic API's RateLimitError) is "busy, try again in a minute"; any other request error says the model's
-    service failed, without the error's text, which can name the server."""
+    Anthropic API's RateLimitError) is "busy, try again in a minute", or "come back tomorrow" when every free model's
+    day is used (RATE_LIMITED (day)); any other request error says the model's service failed, without the error's
+    text, which can name the server."""
     if outcome.startswith("request error"):
+        if "RATE_LIMITED (day)" in outcome:
+            return TOMORROW
         return BUSY if "RATE_LIMITED" in outcome or "RateLimitError" in outcome else DOWN
     return NO_ANSWER.get(outcome) or (f"No answer: {outcome}." if outcome else "No answer.")
+
+
+def waiting():
+    """The question at the head of the line waits for a model with room (worker.py)."""
+    return {"type": "waiting", "label": WAITING}
+
+
+def unplaced(kind):
+    """A question that never found a model with room: tomorrow when every model's day is used, else busy."""
+    return error(TOMORROW if kind == "day" else BUSY)
 
 
 def answer(trace):

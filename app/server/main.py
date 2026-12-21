@@ -112,7 +112,8 @@ def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, ear
     cards = cards or figures.Cards(tools, earnings=earnings, sources=("Stats API",) if public else None)
     limiter = Limiter() if public else None
     daily = Limiter(DAILY_QUESTIONS, 24 * 3600) if public and DAILY_QUESTIONS else None  # every visitor together
-    worker = worker or workers.Worker(lambda **o: runner.Agent(tools, source, cards, **o)).start()
+    worker = worker or workers.Worker(lambda **o: runner.Agent(tools, source, cards, **o),
+                                      workers=int(os.environ.get("WORKERS") or workers.WORKERS)).start()
     models = source.choices() if hasattr(source, "choices") else []
     offered = [q for q in examples if source.mode != "replay" or source.index.has(q)]
     asgi, lifespan = mcp if mcp is not None else (None, None)

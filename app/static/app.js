@@ -184,6 +184,7 @@ function apply(event, turn, bubble) {
     case "queued":
       bubble.progress(event.ahead > 0 ? `Waiting: ${event.ahead} question${event.ahead === 1 ? "" : "s"} ahead` : "Next in line");
       break;
+    case "waiting": bubble.progress(event.label); break;
     case "started": bubble.progress("Starting"); break;
     case "thinking": bubble.progress(event.label); break;
     case "tool_started": bubble.progress(event.label); break;

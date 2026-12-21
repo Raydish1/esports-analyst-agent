@@ -10,6 +10,7 @@ The worker runs one question at a time, so one shared ProgressTools serves every
 """
 
 import sys
+import threading
 from dataclasses import dataclass
 from typing import Callable
 
@@ -22,13 +23,21 @@ import replay
 
 
 class ProgressTools(react.Tools):
-    """react.Tools that tells listener(name, arguments) when a call starts. Loaded once: the name index takes a while."""
+    """react.Tools that tells the question running in this thread when a call starts (listen(listener), each call as
+    listener(name, arguments)). Loaded once and shared by every conversation, since the name index takes a while; the
+    worker answers several questions at once, each in its own thread, so each listens in its own."""
 
-    listener = None
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.local = threading.local()
+
+    def listen(self, listener):
+        self.local.listener = listener
 
     def call(self, name, arguments):
-        if self.listener:
-            self.listener(name, react.parsed(arguments))
+        listener = getattr(self.local, "listener", None)
+        if listener:
+            listener(name, react.parsed(arguments))
         return super().call(name, arguments)
 
 
@@ -86,9 +95,17 @@ class Agent:
     def started(self, name, arguments):
         self.emit(events.tool_started(self.number, name, arguments, self.names))
 
+    def claim(self):
+        """True when this conversation's next question can start now, else why not (pool.Full): the model pool has no
+        room for it. A model with no quota of the web app's can always start."""
+        chat = getattr(self.state, "chat", None)
+        got = chat.claim() if hasattr(chat, "claim") else True
+        return got if hasattr(got, "kind") else True
+
     def ask(self, question, emit, debug=False):
         self.emit, self.number, self.trace, self.previous, self.debug = emit, 0, None, None, debug
-        self.tools.listener = self.started
+        chat = getattr(self.state, "chat", None)  # the question's, kept: an error starts the conversation over
+        self.tools.listen(self.started)
         try:
             self.model, about = self.source.begin(self.state, question)
             trace = self.trace = self.state.ask(self.conversation, question)
@@ -101,7 +118,9 @@ class Agent:
             self.start()
             raise
         finally:
-            self.tools.listener = None
+            self.tools.listen(None)
+            if hasattr(chat, "release"):
+                chat.release()  # what the question held on its model goes back
 
 
     def figures(self):
