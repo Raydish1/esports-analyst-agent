@@ -266,6 +266,12 @@ class BracketTest(unittest.TestCase):
         (card,) = Stub(bracket=EIGHT).build(turn(event(["Winter 2026 / 1v1", "e", "2026-03-01", "1v1", None])))
         self.assertEqual((card["kind"], card["event"]), ("bracket", "Winter 2026 / 1v1"))
 
+    def test_a_tournaments_1v1_and_2v2_events_each_get_their_bracket(self):
+        both = event(["BCX 2026 - 2v2", "e2", "2026-11-13", "2v2", None], ["BCX 2026 - 1v1", "e1", "2026-11-13", "1v1", None])
+        cards = Stub(bracket=EIGHT).build(turn(both))
+        self.assertEqual([(c["kind"], c["event"]) for c in cards], [("bracket", "BCX 2026 - 1v1"), ("bracket", "BCX 2026 - 2v2")])
+        self.assertEqual(Stub(bracket=EIGHT).build(turn(event(["a", "e1", "d", "1v1", None], ["b", "e2", "d", "1v1", None]))), [])
+
     def test_a_team_tag_is_left_out_of_a_name(self):
         self.assertEqual([figures.untagged(n) for n in ("IRIS | Shade", "Zen |", "a|b")], ["Shade", "Zen |", "a|b"])
 

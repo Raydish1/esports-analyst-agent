@@ -21,7 +21,8 @@ Cards, at most two per answer:
 - team: one partnership, each partner's lifetime figures and their 2v2 results together (team_results with no year or
   event), for a turn that called team_results for one;
 - bracket for an event: its top 8 as a bracket, from the last bracket it was played in, for one held event whose
-  bracket has a whole top 8 (bracket); else sets for a 1v1 event: the sets between its top 8 players.
+  bracket has a whole top 8 (bracket), or each of one tournament's 1v1 and 2v2 events ("bcx 2026"); else sets for a
+  1v1 event: the sets between its top 8 players.
 
 A missing value is None ("not recorded" on the page), never 0. With earnings off, cards have no "earnings" key and the
 earnings query isn't run.
@@ -555,7 +556,7 @@ class Cards:
             events = table_with(out, "event_id", "mode", "status")
             rows = [dict(zip(events["columns"], r)) for r in (events.get("rows") or [])] if events else []
             if len(rows) == 1 and not rows[0]["status"]:
-                about = {"event_id": rows[0]["event_id"], "name": rows[0].get("event"), "date": rows[0].get("date")}
+                about = event_about(rows[0])
                 drawn = self.bracket(about)
                 if drawn:
                     cards.append(drawn)
@@ -563,6 +564,10 @@ class Cards:
                     cards.append(self.event_sets(about))
                 elif rows[0]["mode"] == "2v2" and not cards:
                     cards.extend(self.final(about))
+                break
+            if sorted(r["mode"] for r in rows) == ["1v1", "2v2"] and not any(r["status"] for r in rows):
+                # one tournament's 1v1 and 2v2 events ("bcx 2026"): each one's bracket, the 1v1 first
+                cards.extend(b for b in (self.bracket(event_about(r)) for r in sorted(rows, key=lambda r: r["mode"])) if b)
                 break
         board = self.board(trace)
         if board and not any(c["kind"] in ("lifetime", "comparison", "team", "teams") for c in cards):
@@ -580,6 +585,11 @@ class Cards:
                 card = data and self.leaderboard(call["name"], arguments(call), data)
                 last = card or last
         return last
+
+
+def event_about(row):
+    """An event_results events row as the cards name an event."""
+    return {"event_id": row["event_id"], "name": row.get("event"), "date": row.get("date")}
 
 
 def untagged(name):
