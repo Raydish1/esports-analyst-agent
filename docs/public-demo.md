@@ -23,9 +23,10 @@ questions too, with Gemini's free tier.
 
 ## The model
 
-The default is Gemini, free: a pool of gemini-3.5-flash-lite and gemini-3.1-flash-lite, each question on the one with
-the most room (`agent/pool.py`; `LLM_PROVIDER` in `.env` picks another provider: gemini, anthropic or ollama). At home
-the picker offers every model whose key is set, and grays out qwen while the GPU server is off.
+The default is Gemini, free: a pool of Google's free models, each question on the first in line with room, the
+strongest first (Gemini 4 Hydrogen, Helium, 3.8, 3.6 and 3 Flash, 20 requests a day each), then gemini-3.5-flash-lite
+and gemini-3.1-flash-lite (`agent/pool.py`; `LLM_PROVIDER` in `.env` picks another provider: gemini, anthropic or
+ollama). At home the picker offers every model whose key is set, and grays out qwen while the GPU server is off.
 
 ## What public mode changes
 

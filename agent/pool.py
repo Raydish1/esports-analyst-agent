@@ -8,25 +8,33 @@ so a restart doesn't forget it. Google's refusals (429) say which limit they hit
 minute's pauses the model for the wait Google asks, a day's marks it used up until midnight Pacific. That also covers
 requests the site can't see, such as an evaluation run elsewhere with the same key.
 
-A question is placed on the model with the most room for one (Pool.claim; room is counted in questions: the least of
-the requests and tokens left this minute and the requests left today, each over a question's cost), ties going to the
-model listed first, and holds what it's expected to use there (a Ticket) until it ends, so questions answered at once
-can't overbook a model's minute. A PoolChat answers one conversation, called as react.chat is. A question stays on its
-model for its whole tool loop unless that model's minute or day runs out or Google refuses it: then it moves to
-another model with room, which gets the history without the first model's thought signatures (gemini_chat's
-model_parts, as for calls the loop makes itself). A question whose first request is in the reply cache for some model
-goes to that model, since it costs nothing there. When no model has room it waits, up to WAIT, then fails as busy
-(gemini_chat.RateLimited, "minute"), or at once as "day" when every model's day is used.
+A question is placed on the first model in line with room for one (Pool.claim; room is counted in questions: the
+least of the requests and tokens left this minute and the requests left today, each over a question's cost), the
+strongest first (MEMBERS), and holds what it's expected to use there (a Ticket) until it ends, so questions answered
+at once can't overbook a model's minute. The strongest free models allow 20 requests a day, so they answer the day's
+first questions, and the Flash-Lite models, with 500 a day, the rest. A PoolChat answers one conversation, called as
+react.chat is. A question stays on its model for its whole tool loop unless that model's minute or day runs out or
+Google refuses it: then it moves at once to the next model in line with room (no wait on the first, so a model
+running out costs the question no time), which gets the history without the first model's thought signatures
+(gemini_chat's model_parts, as for calls the loop makes itself). The strongest models' servers can be overloaded (on
+2026-12-21 they took minutes a step, or refused with 503), so a request to one has STRONG_TIMEOUT and no retry; one
+that times out or fails, or is answered only after STRONG_SLOW (its answer kept), moves the rest of the question on,
+trying no other such model, and the model is skipped for COOLDOWN, doubling while it keeps failing: a question loses
+at most about one slow step. A question whose first request is in the reply
+cache for some model goes to that model, since it costs nothing there. When no model has room it waits, up to WAIT, then
+fails as busy (gemini_chat.RateLimited, "minute"), or at once as "day" when every model's day is used.
 
-MEMBERS lists the models in the order that breaks ties; MODEL_POOL (model ids, comma-separated) overrides which are
-on. Gemma 4 and Groq's GPT-OSS 120B are listed but off: one Cortex request is about 10,600 input tokens (2026-12-21),
-and they allow 16K and 8K a minute.
+MEMBERS lists the models in line, strongest first (by Google's paid price, 2026-12-21); MODEL_POOL (model ids,
+comma-separated) overrides which are on, and their order. Gemma 4 and Groq's GPT-OSS 120B are listed but off: one
+Cortex request is about 10,600 input tokens (2026-12-21), and they allow 16K and 8K a minute.
 """
 
+import functools
 import json
 import os
 import threading
 import time
+import urllib.error
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -53,10 +61,24 @@ class Member:
     limits: Limits
     backend: str = "gemini"
     on: bool = True
+    thinking: str = None  # the API's thinkingLevel for it (minimal, low, medium, high), or None for its default
+    timeout: float = None  # seconds a request may take before the question moves on (unavailable); None: the
+    # API's usual wait and retries, for the models at the end of the line, which nothing comes after
 
 
-# The user's AI Studio limits for each model (2026-12-21)
+# A request to one of the strongest models gets STRONG_TIMEOUT, and one answered after STRONG_SLOW counts as slow:
+# Gemini 3 Flash answered most steps in 2 to 4 s (one in 10), while Hydrogen, Helium, 3.8 and 3.6 Flash, overloaded on
+# 2026-12-21, took minutes or refused (503)
+STRONG_TIMEOUT, STRONG_SLOW = 8, 6
+STRONG = Limits(5, 250_000, 20)
+# The user's AI Studio limits for each model (2026-12-21), the strongest first by Google's paid price per million
+# input tokens: Hydrogen and Helium $1.50, 3.8 and 3.6 Flash $0.75, 3 Flash $0.50, 3.5 Flash-Lite $0.30
 MEMBERS = (
+    Member("gemini-4-hydrogen", "Gemini 4 Hydrogen", STRONG, timeout=STRONG_TIMEOUT),
+    Member("gemini-helium", "Gemini Helium", STRONG, timeout=STRONG_TIMEOUT),
+    Member("gemini-3.8-flash", "Gemini 3.8 Flash", STRONG, timeout=STRONG_TIMEOUT),
+    Member("gemini-3.6-flash", "Gemini 3.6 Flash", STRONG, timeout=STRONG_TIMEOUT),
+    Member("gemini-3-flash-preview", "Gemini 3 Flash", STRONG, timeout=STRONG_TIMEOUT),
     Member("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite", Limits(15, 250_000, 500)),
     Member("gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite", Limits(15, 250_000, 500)),
     Member("gemma-4-31b-it", "Gemma 4 31B", Limits(30, 16_000, 14_400), on=False),
@@ -64,8 +86,9 @@ MEMBERS = (
     Member("openai/gpt-oss-120b", "GPT-OSS 120B (Groq)", Limits(10, 8_000, 100), backend="groq", on=False),
 )
 BACKENDS = {"gemini"}  # those built so far: a model on another can't be turned on yet
-NAME, LABEL = "gemini-pool", "Gemini Flash-Lite"  # how runs and the page name the pool
+NAME, LABEL = "gemini-pool", "Gemini"  # how runs and the page name the pool
 SHARE = Limits(0.8, 0.9, 0.96)  # of each limit the pool uses: 12 of 15 a minute, 225K of 250K tokens, 480 of 500 a day
+COOLDOWN, COOLDOWN_MOST = 300, 3600  # seconds an unavailable model is skipped, doubling while it keeps failing
 
 
 @dataclass(frozen=True)
@@ -125,6 +148,7 @@ class Quota:
         self.today, self.used, self.spent = day(), 0, False
         self.paused = None  # Google refused for the minute: no request before this time
         self.held = [0.0, 0]
+        self.failures = 0  # times in a row it was unavailable (overloaded or too slow)
         self.lock = threading.Lock()
 
     def _roll(self):
@@ -200,9 +224,17 @@ class Quota:
             return entry
 
     def settle(self, entry, tokens):
-        if tokens:
-            with self.lock:
+        """A request answered: its real input tokens, and the model is available again."""
+        with self.lock:
+            self.failures = 0
+            if tokens:
                 entry[1] = tokens
+
+    def unavailable(self):
+        """Overloaded or too slow: skipped for COOLDOWN, doubling each time in a row, up to COOLDOWN_MOST."""
+        with self.lock:
+            self.failures += 1
+            self.paused = self.clock() + min(COOLDOWN * 2 ** (self.failures - 1), COOLDOWN_MOST)
 
     def pause(self, seconds):
         with self.lock:
@@ -255,14 +287,13 @@ class Pool:
         return {m.id: self.quotas[m.id].room(cost or self.cost) for m in self.members}
 
     def claim(self, exclude=(), cost=None):
-        """A Ticket on the model with the most room for a question (ties: the order of the pool), or Full."""
+        """A Ticket on the first model in line with room for a question, or Full."""
         cost = cost or self.cost
         with self.lock:
-            rooms = [(self.quotas[m.id].room(cost), -i, m) for i, m in enumerate(self.members) if m.id not in exclude]
-            best = max(rooms, key=lambda r: r[:2], default=None)
-            if best is None or best[0] < 1:
-                return self.full(exclude)
-            return self.place(best[2], cost)
+            for member in self.members:
+                if member.id not in exclude and self.quotas[member.id].room(cost) >= 1:
+                    return self.place(member, cost)
+            return self.full(exclude)
 
     def place(self, member, cost=None):
         """A Ticket on this model, room or not: for a question whose requests are already in the reply cache."""
@@ -285,6 +316,9 @@ class Pool:
         if not isinstance(got, Full):
             self.save()
         return got
+
+    def unavailable(self, member):
+        self.quotas[member.id].unavailable()
 
     def refused(self, member, error):
         """Google refused a request on this model (gemini_chat.RateLimited): its day is used, or it waits."""
@@ -322,23 +356,34 @@ class NoRoom(Exception):
         self.full = full
 
 
+def poster(member):
+    """How the pool's chat for this model sends a request: never waiting out a short 429, since the next model can
+    answer at once, and, for a model with a timeout, within it and without retrying a 5xx (each retry counts against
+    the day: 3.6 Flash spent 12 of its 20 requests on 503s on 2026-12-21)."""
+    if member.timeout is None:
+        return functools.partial(gemini_chat.post, retry_limited=False)
+    return functools.partial(gemini_chat.post, retry_limited=False, timeout=member.timeout, retries=0)
+
+
 class PoolChat:
     """One conversation's chat on the pool (the module docstring), with a chat per model it has used (each keeps the
     parts its own model returned). make(member, gate): a model's chat, whose gate() it calls before a request goes out
     (not for a cached reply) and whose result it calls with the request's real input tokens."""
 
     WAIT = 70  # seconds a question waits for a model with room before it fails as busy: a minute and a margin
-    SHORT = 10  # seconds a request waits for its own model's minute before the question moves to another model
 
     def __init__(self, pool, make=None, sleep=time.sleep, clock=time.monotonic):
         self.pool, self.sleep, self.clock = pool, sleep, clock
-        self.make = make or (lambda member, gate: gemini_chat.GeminiChat(cache=pool.cache, gate=gate))
+        self.make = make or (lambda member, gate: gemini_chat.GeminiChat(
+            cache=pool.cache, gate=gate, thinking_level=member.thinking, poster=poster(member)))
         self.chats, self.ticket, self.fresh = {}, None, False
+        self.skip = set()  # models this question won't try: after one slow model, every model with a timeout
 
     def claim(self):
         """Place the next question: a Ticket, or Full when no model has room now. The web app's worker calls it before
         a question starts; a question asked without it (ask.py, the scripts) claims at its first request."""
         self.release()
+        self.skip = set()
         got = self.pool.claim()
         if isinstance(got, Ticket):
             self.ticket, self.fresh = got, True
@@ -370,15 +415,34 @@ class PoolChat:
         since = None
         while True:
             member = self.ticket.member
+            if member.id in self.skip:  # the question gave up on its model after a slow step: the next in line
+                since = since or self.clock()
+                self.move(Full("minute", COOLDOWN), since)
+                continue
+            begun = self.clock()
             try:
-                return self.chat(member)(messages, model=member.id, think=think, seed=seed, tools=tools)
+                reply = self.chat(member)(messages, model=member.id, think=think, seed=seed, tools=tools)
+                if member.timeout is not None and self.clock() - begun > STRONG_SLOW:
+                    self.give_up(member)  # answered, but slowly: kept, and the rest of the question moves on
+                return reply
             except NoRoom as e:
                 why = e.full
             except gemini_chat.RateLimited as e:
                 self.pool.refused(member, e)
                 why = Full("day" if e.kind == "day" else "minute", e.retry_after or 60)
+            except urllib.error.URLError:  # overloaded (5xx), too slow or unreachable
+                if member.timeout is None:
+                    raise
+                self.give_up(member)
+                why = Full("minute", COOLDOWN)
             since = since or self.clock()
             self.move(why, since)
+
+    def give_up(self, member):
+        """A model with a timeout was slow or failed: later questions skip it for a while, and this one tries no other
+        such model."""
+        self.pool.unavailable(member)
+        self.skip |= {m.id for m in self.pool.members if m.timeout is not None}
 
     def prefer_cached(self, messages, think, seed, tools):
         def cached(member):
@@ -395,13 +459,10 @@ class PoolChat:
         self.ticket = ticket
 
     def move(self, why, since):
-        """The question's model can't take its next request: wait a little for that model, else move to another with
-        room, else wait for any, up to WAIT, then raise RateLimited."""
-        if why.kind == "minute" and why.wait <= self.SHORT:
-            self.sleep(why.wait)
-            return
+        """The question's model can't take its next request (why: pool.Full): move at once to the next model in line
+        with room, else wait for any, its own included, up to WAIT, then raise RateLimited."""
         rest = Cost(max(1, self.ticket.requests), max(PER_REQUEST, self.ticket.tokens))
-        got = self.pool.claim(exclude={self.ticket.member.id}, cost=rest)
+        got = self.pool.claim(exclude={self.ticket.member.id} | self.skip, cost=rest)
         if isinstance(got, Ticket):
             self.switch(got)
             return
@@ -410,7 +471,7 @@ class PoolChat:
     def wait_for_room(self, since, cost=None):
         """Wait for any model to have room for the question, up to WAIT from since, then raise RateLimited."""
         while True:
-            got = self.pool.claim(cost=cost)
+            got = self.pool.claim(exclude=self.skip, cost=cost)
             if isinstance(got, Ticket):
                 if self.ticket is None:
                     self.ticket = got

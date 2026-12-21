@@ -1,7 +1,9 @@
+import functools
 import json
 import sys
 import tempfile
 import unittest
+import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -12,6 +14,9 @@ import pool  # noqa: E402
 
 A = pool.Member("model-a", "A", pool.Limits(15, 250_000, 500))
 B = pool.Member("model-b", "B", pool.Limits(15, 250_000, 500))
+S1 = pool.Member("strong-1", "S1", pool.STRONG, timeout=12)  # first in line, with a timeout, as the strongest are
+S2 = pool.Member("strong-2", "S2", pool.STRONG, timeout=12)
+OVERLOADED = urllib.error.URLError("Gemini API 503: This model is currently experiencing high demand.")
 FREE = pool.Cost(0, 0)  # a ticket holding nothing: each request is checked against the room left
 
 
@@ -59,6 +64,18 @@ class FakeChat:
         settle(11_000)
         self.world.asked.append(model)
         return {"message": {"role": "assistant", "content": "ok", "tool_calls": []}, "model": model}
+
+
+class SlowChat(FakeChat):
+    """A FakeChat whose models take the seconds given to answer."""
+
+    def __init__(self, gate, world, seconds):
+        super().__init__(gate, world)
+        self.seconds = seconds
+
+    def __call__(self, messages, model, think=True, seed=0, tools=()):
+        self.world.now += self.seconds.get(model, 1)
+        return super().__call__(messages, model, think, seed, tools)
 
 
 QUESTION = [{"role": "user", "content": "who won worlds 2024?"}]
@@ -129,10 +146,14 @@ class PoolTest(unittest.TestCase):
         self.world = World()
         self.pool = self.world.pool()
 
-    def test_questions_go_to_the_model_with_most_room_and_ties_to_the_first(self):
+    def test_questions_go_to_the_first_model_in_line_with_room(self):
         placed = [self.pool.claim().member.id for _ in range(8)]
-        self.assertEqual(placed, ["model-a", "model-b"] * 4)
+        self.assertEqual(placed, ["model-a"] * 4 + ["model-b"] * 4)  # model-a's minute holds 4 questions
         self.assertEqual(self.pool.claim(), pool.Full("minute", 1.0))  # every minute is held
+
+    def test_a_model_whose_day_is_used_is_passed_over(self):
+        self.pool.quotas["model-a"].spend()
+        self.assertEqual(self.pool.claim().member.id, "model-b")
 
     def test_a_question_that_ends_gives_back_what_it_didnt_use(self):
         ticket = self.pool.claim()
@@ -163,7 +184,9 @@ class PoolTest(unittest.TestCase):
             pool.Pool([pool.MEMBERS[-1]])
         with self.assertRaises(ValueError):
             pool.members("model-x")
-        self.assertEqual([m.id for m in pool.members("")], ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"])
+        self.assertEqual([m.id for m in pool.members("")], [
+            "gemini-4-hydrogen", "gemini-helium", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3-flash-preview",
+            "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"])
 
 
 class PoolChatTest(unittest.TestCase):
@@ -189,7 +212,14 @@ class PoolChatTest(unittest.TestCase):
         self.assertEqual(self.world.asked, ["model-a", "model-b"])
         self.assertEqual(self.pool.room()["model-a"], 0)  # paused for Google's 40 s
 
-    def test_a_short_wait_stays_on_the_same_model(self):
+    def test_a_refusal_moves_on_at_once_without_waiting(self):
+        self.chat.claim()
+        self.world.refusals["model-a"] = gemini_chat.RateLimited("x", retry_after=5, kind="minute")
+        self.chat(QUESTION)
+        self.assertEqual((self.world.asked, self.world.slept), (["model-b"], []))
+
+    def test_with_no_other_model_its_own_short_wait_is_waited_out(self):
+        self.pool.quotas["model-b"].spend()
         self.chat.claim()
         self.world.refusals["model-a"] = gemini_chat.RateLimited("x", retry_after=5, kind="minute")
         self.chat(QUESTION)
@@ -256,6 +286,61 @@ class PoolChatTest(unittest.TestCase):
         self.assertEqual(path, "models/model-b:generateContent")
         self.assertNotIn("SIG-A", body)
         self.assertIn(gemini_chat.SKIP_SIGNATURE, body)
+
+
+class GuardTest(unittest.TestCase):
+    """The strongest models first in line, and a slow or overloaded one costs a question at most one timeout."""
+
+    def setUp(self):
+        self.world = World()
+        self.pool = self.world.pool((S1, S2, A))
+        self.chat = self.world.chat(self.pool)
+
+    def test_the_strongest_with_room_answers(self):
+        self.chat.claim()
+        self.chat(QUESTION)
+        self.assertEqual(self.world.asked, ["strong-1"])
+
+    def test_an_overloaded_strong_model_moves_the_question_past_the_other_strong_ones_at_once(self):
+        self.chat.claim()
+        self.world.refusals["strong-1"] = OVERLOADED
+        self.chat(QUESTION)
+        self.assertEqual((self.world.asked, self.world.slept), (["model-a"], []))
+        self.assertEqual(self.pool.room()["strong-1"], 0)
+        self.chat.claim()  # the next question: strong-1 is skipped, strong-2 tried
+        self.chat(QUESTION)
+        self.assertEqual(self.world.asked[-1], "strong-2")
+
+    def test_the_skip_doubles_while_it_keeps_failing_and_ends_with_an_answer(self):
+        quota = self.pool.quotas["strong-1"]
+        quota.unavailable()
+        self.assertEqual(quota.paused, pool.COOLDOWN)
+        self.world.now = pool.COOLDOWN
+        quota.unavailable()
+        self.assertEqual(quota.paused, pool.COOLDOWN + 2 * pool.COOLDOWN)
+        self.world.now = 3 * pool.COOLDOWN
+        self.chat.claim()
+        self.chat(QUESTION)  # answered: the next failure is skipped for COOLDOWN again
+        self.assertEqual((self.world.asked, quota.failures), (["strong-1"], 0))
+
+    def test_a_slow_answer_is_kept_and_the_rest_of_the_question_moves_on(self):
+        chat = pool.PoolChat(self.pool, make=lambda member, gate: SlowChat(gate, self.world, {"strong-1": 7}),
+                             sleep=self.world.sleep, clock=self.world.clock)
+        chat.claim()
+        chat(QUESTION)
+        chat(QUESTION)
+        self.assertEqual(self.world.asked, ["strong-1", "model-a"])
+        self.assertEqual(self.pool.room()["strong-1"], 0)  # later questions skip it for a while
+
+    def test_the_last_models_in_line_keep_the_usual_retries(self):
+        self.assertEqual(pool.poster(A).keywords, {"retry_limited": False})
+        self.assertEqual(pool.poster(S1).keywords, {"retry_limited": False, "timeout": 12, "retries": 0})  # S1's
+        only = self.world.pool((A,))
+        chat = self.world.chat(only)
+        chat.claim()
+        self.world.refusals["model-a"] = OVERLOADED
+        with self.assertRaises(urllib.error.URLError):  # nothing after it: the loop says the service failed
+            chat(QUESTION)
 
 
 if __name__ == "__main__":

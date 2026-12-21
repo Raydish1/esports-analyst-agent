@@ -41,12 +41,16 @@ data. After a code change, `fly deploy` alone.
 
 - The key: `fly secrets set GEMINI_API_KEY=...` (from https://aistudio.google.com; the free tier). Setting it restarts the
   machine in live mode; `fly secrets unset GEMINI_API_KEY` goes back to the MCP server and the recorded demo.
-- The models: a pool of Google's free models (`agent/pool.py`), gemini-3.5-flash-lite and gemini-3.1-flash-lite. Google
-  limits each separately: 15 requests a minute, 250K input tokens a minute and 500 requests a day, the day ending at
-  midnight Pacific. The pool uses 12 a minute, 225K and 480 a day of each, and saves each model's count for the day
-  on the volume (`/data/pool/usage.json`), so a restart doesn't forget it. A question goes to the model with the most
-  room and stays there; if that model's minute or day runs out, or Google refuses it, the question moves to the other.
-  `MODEL_POOL` (model ids, comma-separated) picks which models are on.
+- The models: a pool of Google's free models (`agent/pool.py`), in line from the strongest: Gemini 4 Hydrogen, Gemini
+  Helium, Gemini 3.8, 3.6 and 3 Flash (5 requests a minute and 20 a day each), then gemini-3.5-flash-lite and
+  gemini-3.1-flash-lite (15 a minute and 500 a day). Google limits each separately, the day ending at midnight Pacific;
+  the pool uses 80% of each minute, 90% of its tokens and 96% of its day, and saves each model's count for the day on
+  the volume (`/data/pool/usage.json`), so a restart doesn't forget it. A question goes to the first model in line with
+  room and stays there; if that model's minute or day runs out, or Google refuses it, the question moves on at once.
+  The strongest models' servers can be overloaded (on 2026-12-21 four of the five took minutes a step or refused): a
+  request to one gets 8 s, and one that times out, fails, or takes over 6 s moves the rest of the question on and is
+  skipped for 5 minutes, doubling while it keeps failing. `MODEL_POOL` (model ids, comma-separated, in order) picks
+  which models are on: `fly secrets set MODEL_POOL=gemini-3.5-flash-lite,gemini-3.1-flash-lite` drops the strongest.
 - Questions at once: 4 (`WORKERS`). The question at the head of the line starts when a worker is free and a model has
   room for it; until then the page says it's waiting for a free model, for up to 70 s, then that Cortex is busy. When
   every model's day is used, the page says today's free answers are used and when they start again.

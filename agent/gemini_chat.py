@@ -61,11 +61,13 @@ def api_key():
     return key
 
 
-def post(path, body, key, timeout=REQUEST_SECONDS, sleep=time.sleep):
-    """A request to the API, as parsed JSON, retried as the module docstring says."""
+def post(path, body, key, timeout=REQUEST_SECONDS, sleep=time.sleep, retry_limited=True, retries=len(BACKOFF)):
+    """A request to the API, as parsed JSON, retried as the module docstring says. retry_limited: whether a 429 asking
+    for a short wait is retried; retries: how often a 5xx or a dropped connection is. The model pool turns both off
+    where another model can answer at once."""
     data = json.dumps(body).encode("utf-8")
     waited_once = False
-    for attempt in range(len(BACKOFF) + 1):
+    for attempt in range(retries + 1):
         request = urllib.request.Request(f"{API}/{path}", data=data, method="POST",
                                          headers={"Content-Type": "application/json", "x-goog-api-key": key})
         try:
@@ -75,17 +77,17 @@ def post(path, body, key, timeout=REQUEST_SECONDS, sleep=time.sleep):
             text = e.read().decode("utf-8", "replace")
             if e.code == 429:
                 wait, kind = retry_delay(text), limit_kind(text)
-                if kind != "day" and not waited_once and wait is not None and wait <= SHORT_WAIT:
+                if retry_limited and kind != "day" and not waited_once and wait is not None and wait <= SHORT_WAIT:
                     waited_once = True
                     sleep(wait + 0.5)
                     continue
                 raise RateLimited(f"the Gemini API's limit ({short(text)})", wait, kind) from None
-            if e.code >= 500 and attempt < len(BACKOFF):
+            if e.code >= 500 and attempt < retries:
                 sleep(BACKOFF[attempt])
                 continue
             raise urllib.error.URLError(f"Gemini API {e.code}: {short(text)}") from None
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            if attempt < len(BACKOFF):
+            if attempt < retries:
                 sleep(BACKOFF[attempt])
                 continue
             raise urllib.error.URLError(f"Gemini API unreachable: {e}") from None

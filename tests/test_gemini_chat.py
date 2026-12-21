@@ -148,6 +148,12 @@ class ErrorsTest(unittest.TestCase):
             self.assertEqual(gemini_chat.post("p", {}, "k", sleep=waits.append), {"ok": 1})
         self.assertEqual(waits, [gemini_chat.BACKOFF[0]])
 
+    def test_without_retries_a_5xx_is_raised_at_once(self):
+        with patch("urllib.request.urlopen", side_effect=[http_error(503, {"error": {"message": "high demand"}})]):
+            with self.assertRaises(urllib.error.URLError) as caught:
+                gemini_chat.post("p", {}, "k", sleep=lambda s: self.fail("retried"), retries=0)
+        self.assertIn("high demand", str(caught.exception))
+
     def test_a_400_is_a_url_error_with_its_message(self):
         with patch("urllib.request.urlopen", side_effect=[http_error(400, {"error": {"message": "bad schema"}})]):
             with self.assertRaises(urllib.error.URLError) as caught:
