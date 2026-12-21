@@ -292,6 +292,11 @@ class BackendsTest(unittest.TestCase):
         self.assertEqual(self.listed(False, True), {"gemini": None, "qwen": None, "sonnet": None})
         self.assertEqual(self.listed(False, False)["qwen"], "The GPU server is off right now")
 
+    def test_a_public_site_lists_the_others_even_without_their_keys(self):
+        found = self.listed(True, False, ANTHROPIC_API_KEY="", OLLAMA_BASE_URL="")
+        self.assertEqual(list(found), ["gemini", "qwen", "sonnet"])
+        self.assertEqual(found["gemini"], None)
+
     def test_llm_provider_picks_the_default_and_a_missing_key_isnt_listed(self):
         self.assertEqual(list(self.listed(False, True, LLM_PROVIDER="ollama")), ["qwen", "gemini", "sonnet"])
         self.assertNotIn("sonnet", self.listed(False, True, ANTHROPIC_API_KEY=""))

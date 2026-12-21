@@ -120,6 +120,10 @@ def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, ear
                   lifespan=(lambda _: lifespan()) if lifespan else None)
     app.state.worker = worker
 
+    @app.get("/healthz")
+    def health():
+        return {"ok": True}
+
     @app.get("/api/info")
     def info():
         return {"mode": source.mode, "examples": offered, "models": models}
@@ -333,8 +337,8 @@ PUBLIC_ONLY = "gemini"  # the one model a public site lets visitors pick: free, 
 def live_backends(public, ollama_up, default=None):
     """The models the page offers, the default first (LLM_PROVIDER, else gemini), each usable or grayed out with why.
     A public site shows every model but lets visitors pick only Gemini: Sonnet costs the key's owner per question,
-    and qwen runs on the user's own GPU. qwen is grayed out too when the GPU server doesn't answer, and a provider
-    whose key isn't set isn't listed."""
+    and qwen runs on the user's own GPU, so they're listed even where their keys aren't set (the hosted server). At
+    home, qwen is grayed out when the GPU server doesn't answer, and a provider whose key isn't set isn't listed."""
     import anthropic_chat
     import providers
     import gemini_chat
@@ -345,11 +349,11 @@ def live_backends(public, ollama_up, default=None):
     backends = {}
     for name in [default] + [n for n in ("gemini", "ollama", "anthropic") if n != default]:
         provider = providers.get(name)
-        if provider.missing() or (name == "anthropic" and anthropic_chat.anthropic is None):
-            continue
         why = None
-        if public and name != PUBLIC_ONLY:
+        if public and name != PUBLIC_ONLY:  # shown to visitors either way, never usable
             why = "Not available on the public site"
+        elif provider.missing() or (name == "anthropic" and anthropic_chat.anthropic is None):
+            continue
         elif name == "ollama" and not ollama_up:
             why = "The GPU server is off right now"
         backends[PAGE_IDS[name]] = runner.Backend(provider.label, makers[name], provider.model,
