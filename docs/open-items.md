@@ -1,0 +1,15 @@
+# Open items
+
+What's still open. When an item is settled, delete it here and log the result in [`experiments.md`](experiments.md).
+
+The next step is to improve the agent from the live site's feedback.
+
+## Left from the capstone
+
+- The final run's 130 drafted verdicts on the 45 questions (`eval/results/20261121-final-questions-judgments.toml`) were confirmed by the user (2026-11-22): 113 of 135 right stands as reviewed. Still open: verifying c14-c19.
+- 2026-11-22: the targeted run of the additions and the Sonnet experiment are in the log. The Sonnet verdicts and the final conversations' hand count (126 of 144) were confirmed by the user (2026-11-22). Waiting on the user: deciding on q12's names-correction bug; a rerun of the live comparison's two phrasings (qwen3:30b, seeds 0-2, about 5 minutes); verifying c20-c24, and reviewing the targeted run's drafts (`eval/results/20261122-targeted-questions-judgments.toml`); reviewing Checkpoint 5's drafted verdicts (`eval/results/20261122-checkpoint5-*-judgments.toml`) and its two findings (the names correction's swap inside "formerly Godly", the answer check reading "SteelSeries" as a name).
+- The run worktree (`C:\Users\Rayhan\esports-analyst-agent-runs`) can be removed (`git worktree remove --force`). The web app's servers share `data/rag/chroma`, so a run of a different example bank gets a store of its own (a worktree with its own `data/rag`), and a restart of the web app rebuilds its store. Time templates with the agent's x64 Python (`py -3.14`), which is slower than the ARM64 one.
+- From the number check's measurement (2026-11-18), still open: the replacement's wording (the prompt's own facts count as evidence since 7f49596, the user's decision; `top=1` was settled by fix 3, as inline code), stage 2 for a query that filters on a player without selecting it (q45 seed 0), and whether q15's and q44's gains hold in another run. From the held-out set's final measurement, still not acted on: long set lists misread (h04) and h13's Pro Series finals. The user's review of the drafted verdicts (`eval/results/202611*-judgments.toml`) is still pending.
+- Still open from before the templates: step 3 of the fixes, `resolve_event` leading with a cancelled or unreliable status, for `run_sql` questions; step 4's answer-check wording (q03), its worked example for a set's two players being ex29 now; step 5, an answer verifier replayed on the recorded runs first; and a `format` filter holding a mode in a COUNT, which no diagnosis catches (q44 seed 2 in step 2; h09 and h11 with retrieval off).
+- For the harness: draft the retrieval-off arm's 16 runs left (q14 seed 1 is automatic since the name fix) and read its 11 unread machine verdicts.
+- Still open from the 2026-10-19 to 2026-10-25 entries: the retrieval threshold; the prompt lines on `v_team_results` (only 2v2) and integer division; current names, and the minimum number of matches; how to get question 6 aggregated (with retrieval on, all 3 runs did). Then the agent's design, explained before it's built. Before eval-v2 is frozen, the high-impact merges are decided, Boomie's proposal among them.

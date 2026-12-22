@@ -765,4 +765,4 @@ Retrieval was tested two ways, both in the [experiment log](experiments.md):
 - The prefix, the threshold and the MMR weight were chosen on the same evaluation questions, so the numbers are optimistic for new ones.
 - Model seconds aren't comparable between the two runs, since the server was slower during the run with examples. Steps and tokens are.
 
-Of section 7's limitations, the empty-result filter now meets the diagnosis and the lookup check, and the answer check reads quotes and IDs. Integer division, current names (now worse in q21), the token estimate, digit-only names and the small samples remain. The decisions waiting on you are at the end of the log's 2026-10-25 entries, and summarized in `CLAUDE.md`'s next step.
+Of section 7's limitations, the empty-result filter now meets the diagnosis and the lookup check, and the answer check reads quotes and IDs. Integer division, current names (now worse in q21), the token estimate, digit-only names and the small samples remain. The decisions waiting on you are at the end of the log's 2026-10-25 entries, and summarized in [`open-items.md`](open-items.md).

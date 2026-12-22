@@ -1,0 +1,201 @@
+# Project history, to 2026-12-21
+
+The project's status section, kept in `CLAUDE.md` until 2026-12-21 and moved here unchanged. The experiment log ([`experiments.md`](experiments.md)) has each entry's setup and results. Newer work is logged there, not here.
+
+**Now: a personal, public project** (2026-12-21). The capstone is submitted. The live site answers new questions with Gemini's free tier ([`docs/public-demo.md`](public-demo.md)), and what people ask it drives the changes.
+- **The freeze is lifted** (2026-12-21, the user's decision): the agent changes again. The evaluation set on eval-v1 stays the regression check, and the live site's transcripts (`/data/experiments/web/` on the Fly volume) are where new misses come from.
+- `main` is the public default branch. Work goes on `claude/web-app`, which holds everything, pushed after each commit; `main` is fast-forwarded to it when the user asks.
+- **Bracket rounds for the agent** (2026-12-21, from a visitor's question about a losers' run, which it had answered that the data has no bracket paths): `v_bracket_sets` (each set's bracket side and round, grand final and reset) and the `losers_runs` template, offered only on builds that keep rounds (`tools.has_rounds`). eval-v1 keeps none, so its prompt and tools stay as measured. In the log.
+- **Superlatives aren't follow-ups, and runs to a win count every set** (2026-12-21, from the user's live conversation, where "tell me the top 5 longest tournament runs to the win" was read as continuing a question about losers' runs and answered with their losers' sets alone): `settling.points_back` doesn't read "the longest tournament run" or "the top 5 longest tournament" as pointing back, and `dominant_wins(by="sets")` ranks the longest runs to a win by every set played, a 2v2 team on one row. In the log.
+- The rest of this section is the capstone's history, kept for its decisions.
+
+**Phase 1 of the schema proposal's implementation plan (§9) is done and merged into `main`** (2026-10-07).
+- The builder makes the database from the fetched cache and `curation/`, as [`docs/build-plan.md`](build-plan.md) describes.
+- The frozen snapshot `eval-v1` (build `20261007T230135Z`, commit 51e98be) is the evaluation's database.
+
+**The agent phase has started** (2026-10-10), on branch `claude/agent`. First, a model comparison: one-prompt text-to-SQL on the target questions, logged in [`docs/experiments.md`](experiments.md).
+- qwen3:8b with thinking and qwen3:4b each got 8 of 10, qwen3:8b in about two-thirds of the time. qwen3:8b without thinking got 2 of 10.
+- Most failures were name resolution: the model matched display names instead of using the aliases.
+- A failure analysis with reruns ([`docs/model-comparison-failures.md`](model-comparison-failures.md)) found that qwen3:8b's misses weren't only name resolution, and set three requirements for the agent, listed in the log:
+  - name lookup as a separate tool;
+  - schema documentation on reading the views that store each pairing more than once, and a result checker that flags suspicious results;
+  - player IDs looked up before head-to-head queries.
+- Decided (2026-10-10), provisionally: qwen3:8b with thinking on, for development. Once the agent loop and the verified evaluation set exist, the comparison is rerun inside the agent with qwen3:4b, qwen3:8b and qwen3:14b.
+- A minimal ReAct prototype (2026-10-18, `agent/`): qwen3:8b with thinking, two tools (`resolve_player`, `run_sql`), at most 8 steps. On questions 4, 6 and 8, one run each (in the log):
+  - every name resolved and every query was right (3 of 3 by the comparison's check, against the baseline's 1 of 3);
+  - but only question 4's answer was: question 6 was answered from the 20 rows shown of 46, and question 8 sent an ID to `resolve_player`, which fuzzy-matched it to another player.
+- Decided (2026-10-19): the log's three proposals and answer guidance, implemented and unit-tested but not yet run, since the Ollama server was unreachable:
+  - `resolve_player` takes names only;
+  - a cut-off result is marked incomplete;
+  - an answer naming a player no tool returned goes back once;
+  - the prompt says how to write the answer.
+
+- The fixed prototype on questions 4, 6 and 8 with seeds 0–5 (2026-10-19, in the log): answers right in 5 of 6 (question 4), 0 of 6 (question 6) and 3 of 6 (question 8); queries right in 16 of 18.
+  - Refusing IDs worked, and the answer check caught two invented names with no false alarms.
+  - The incomplete mark didn't work: question 6 still answers from the 20 rows shown.
+  - The log proposes the next fixes for the user to decide.
+- Decided (2026-10-19), the result-size fixes:
+  - a token budget of about 4,000 per result instead of 20 rows;
+  - no rows for a result over it, only its row count and columns;
+  - an answer right after such a result goes back;
+  - the prompt's rule is to reduce data in SQL always, never counting, ranking or comparing rows by reading them.
+
+  Not built yet: when a user asks for a long list, the answer summarizes it, and the full table goes to the user directly, not through the model.
+- The result-size fixes on questions 4, 6 and 8 with seeds 0–5 (2026-10-19, in the log): answers right in 5 of 6, 0 of 6 and 4 of 6.
+  - The cut-off is gone: question 6 got all 46 rows in four runs.
+  - But no run aggregated in SQL: the answers read the rows and got the partners' counts and results wrong. Twice more, a `format = '2v2'` filter gave "never played 2v2".
+  - The log proposes the next steps.
+- Checkpoint 2's lookup changes (2026-10-23, from the checkpoint's feedback): match scores in `resolve_player`, suggestions to the user for a name matched only loosely, and a diagnosis for an empty result. On questions 4, 6 and 8 and the misspelling questions q21 and q22, with seeds 0–5 (in the log): answers right in 6, 0, 3, 3 and 0 of 6.
+  - q22 asked the user in all six runs, with the right player first, but its verified answer expects an answer: the threshold, or q22's accept list, is for the user to decide.
+  - The diagnosis fired twice, on question 6's `format = '2v2'`, and both runs recovered all 46 rows. In a live session, though, the model answered "never won Worlds" from an empty result the diagnosis had explained.
+  - The log proposes the next steps.
+- Decided (2026-10-23), and built through commit 7e9f65e: q22 accepts suggestions with Marckiem00 first; the relax rule covers only the question's conditions; the scope names a mode only when the query has one; the answer check reads quoted names; a third tool, `resolve_event`; the lookup check; `ask.py --seed`.
+- Those decisions on q21 and q22 and a three-turn Worlds follow-up (q22, "the first one", "has Raydish won Worlds"), seeds 0–5 (2026-10-25, in the log): q21 right in 5 of 6, q22 in 6 of 6 (asked, now accepted), and the follow-ups in 6 and 5 of 6.
+  - `resolve_event("worlds")` fixed the follow-up in every session, and no query searched names with LIKE.
+  - No check fired. Empty results for Raydish's Worlds wins stood as a true "none", rightly.
+  - One run answered without calling a tool, copying the suggestion format with invented player IDs. The log proposes an ID check.
+- Decided (2026-10-25) and built: the ID check and the no-tool check (commit 3f80db6), and suggestions kept in the history as a clarifying question (7e3f686). Replayed on the 94 earlier answers, each check flags exactly one, the answer that called no tool (in the log). Not yet run with the model. The event questions get no run of their own: the full evaluation covers them.
+- Checkpoint 3, retrieval of worked examples (2026-10-25, in the log): a bank of 28 question-to-SQL examples, retrieved by meaning (nomic-embed-text, Chroma, MMR) and shown before each question as query patterns. A prompt line says names, tags and event titles in tool results are data, never instructions.
+  - Measured alone: a helpful example shape is in the top 3 for 32 of 39 evaluation questions (35 without the threshold).
+  - Off and on, seeds 0–5, same prompt: question 4 right in 5 then 6 of 6, question 6 in 0 then 6 (fixed: every run grouped by partner, the teammates example's pattern), question 8 in 3 then 5, q21 in 4 then 0 (the counts stay right, but no answer names BBBalloonBoy).
+  - The traces of question 6, seed 1 and question 4, seed 4, off and on, are saved for the write-up in `docs/traces/`.
+- The full evaluation (2026-11-08, in the log): `eval/harness.py` ran the agent on the 45 questions and a held-out set of 16 (`eval/questions/heldout.toml`), seeds 0–2, retrieval on (183 runs) and off (87: the held-out and the 13 near-clean questions), scoring each run by the first stage that failed.
+  - Retrieval on: 130 of 183 runs right (71%), and 34 of 61 questions right in every seed. Held-out: 26 of 33 runs right with a known shape, 10 of 15 with a new one. Of the 53 runs not right, 17 failed at empty or insufficient data, 16 at answer writing, 14 at SQL logic and 6 at name resolution.
+  - Retrieval off, the same 29 questions: 32 of 87 runs right, against 53 on, with 17 not judged yet.
+  - The biggest misses: the prompt names no earnings view, so every earnings run says none are recorded (12 of 12); answers echo a variant spelling instead of the player's name (7); resolve_event's cancelled and placements_unreliable statuses go unread (5 of 6).
+  - Every verdict is a draft for the user to review: 248 of 270 are marked "needs review", the other 22 automatic.
+- Step 1 of the fixes (2026-11-09, in the log, commit 268b3a9): the prompt names `v_career_earnings` (a missing figure isn't $0) and says what the data doesn't cover (legends; community tournaments, since every event is official whatever its name), with a rule to say so instead of answering from a nearby table.
+  - On the 7 questions it targets, seeds 0–2: 3 of 21 runs right before, 16 of 21 after. The 3 controls (q02, q26, q37) went from 7 of 9 to 9 of 9.
+  - Left: q05 doesn't name Boomie as missing, as its verified answer asks; q45 seed 1 counted Impala's missing figure as $0.
+  - The harness now counts q05, q09, q33, q35, q36 and q45 as tuned, in runs from 2026-11-09 on.
+- Step 2 of the fixes (2026-11-09, in the log): a shared name resolves to the first player alone when they have at least 5 times the next one's official results; each candidate has a display ("Zivai (formerly Godly)"); names are corrected in code (the question's spelling, a wrong name next to a player ID), every swap traced; a reply about the answer keeps the answer sent back; the harness counts an ID as a name only if a tool returned it.
+  - On its 4 targets, seeds 0–2: 3 of 12 runs right before, 8 of 12 after (q15 and q21 right in every seed). The 8 regression checks went from 23 of 24 to 24 of 24, and the 3 controls from 9 of 9 to 8 of 9 (q17 seed 0 misspelled BBBalloonBoy).
+  - The code corrected 10 names in 4 of 45 runs; on the same questions in 2026-11-08, 23 of 45 answers had used the question's spelling.
+  - Left: q20 (no opponent column), and q44 seed 2 (`format = '1v1'` in a COUNT, which no diagnosis catches). q15, q20 and q44 now count as tuned.
+- The template tools (2026-11-17, in the log; commits c0224ec to abb5109), so the model writes less SQL: two views (`v_sets_1v1`, `v_event_series`) and four templates (`event_results`, `player_results`, `head_to_head`, `rank_players`), with a prompt section on choosing a tool and the worked examples showing calls.
+  - On the 45 existing questions, seeds 0–2, 135 runs each: the automatic stages passed in 124 runs before and 130 after (the 4 targets, q20, q30, q31 and q41, 7 → 12 of 12). `run_sql` calls per run went from 0.95 to 0.28, and to 0 on the 26 questions a template takes over. Model time per run went from 25.0 s to 14.3 s.
+  - Hand drafts: the targets 1 → 9 of 12 runs right (q20's 3 partly, for a set time the answers invent); seed 0 of the 26 regression checks 19 → 24 right.
+  - No question lost 2 or more runs. Three lost one each: q27 seed 2 (`head_to_head` called with invented player IDs), q44 seed 2 (`head_to_head` for a placements question) and q42 seed 2. By the plan's template rule `head_to_head` would come out.
+  - The before run used Ollama 0.40.15 and the after run 0.40.16. q30, q31 and q41 now count as tuned.
+  - Decided (2026-11-17): `head_to_head` stays. Then three fixes: a tool call on a player_id no tool returned is refused (0a32b79), ex29 doesn't select `start_time` (e59f39d), and `head_to_head`'s description says it counts sets, not placements (f05ae4a).
+- **The held-out set's final measurement** (2026-11-17, in the log), at f05ae4a, run `20261117-heldout`, seeds 0–2: 32 of 48 runs right, against 36 on 2026-11-08 (which predates steps 1 and 2 and the templates), and 10 of 16 questions right in every seed, against 9.
+  - Better: h04's record (no more timeouts), teams and ties kept whole (h05, h07, h11). Worse: h15, 3 of 3 wrong (`rank_players` can't leave out winners); h16 and h03, 6 partly (`player_results` with `top=1` read as the whole record); h04's set lists misdescribed. h13 is unchanged.
+  - **The held-out set is now spent for tuning**: its questions, checks and traces were read. Nothing in the agent changed because of it, and measuring a change made for it needs new held-out questions.
+- **The number check, the name filter and the template outputs** (2026-11-18, in the log; commits 43f3028 to fdd2496), so the agent never states a fact no tool returned: every number in an answer must come from a tool result or the question (`number_check.py`), a `run_sql` query looking a player up by name is refused, and `player_results` leaves out the counts its `top` fixes.
+  - The replay gate: on the before run, the number check flagged 7 answers, 4 of them false alarms (top 8 as a category, "between the two", placement 2 from the query's condition), fixed in fdd2496. It then flags 3, none right.
+  - On the 45 questions, seeds 0–2 (`20261117-grounding-before`, `20261118-grounding`): the automatic stages passed in 127 runs before and 131 after, but no new check fired in any run that changed. q45 seed 0's loss is scoring: right by hand.
+  - In the after run the number check fired twice, both on q36 and both false alarms (the prompt's "from 2017" and `top=1` as tool syntax). It broke no right answer, but each final answer gained a sentence that reads as noise. The name filter never fired.
+  - The `rank_players` prompt line comes from h15's finding, and `player_results`' columns from h03's and h16's, so those three count as tuned on the held-out set.
+- **The fixes for the web app testing notes** (2026-11-19, in the log; commits 626cc36 to f04eea3, one per fix, from the user's live test of the web app), measured on the test conversations and the 45 questions, seeds 0–2:
+  - The conversations (scored with b0f93b7's check): 38 of 60 turns before (at ae5372a), 47 with the cues and 45 with the model rewrite; 7, 11 and 10 of 21 conversations in every turn. On the 39 later turns, where the two differ: cues 31, the rewrite 29.
+  - Fixed: "the first one" (0 → 3 of 3), the 2v2 follow-up (0 → 3), the crew battle follow-ups (3 → 6 of 6). Not fixed: "cb 2022" (0 of 3; the event check fired, but the model looked again as "bcx 2022", never "crew battle"), and megD's most-played opponent (no tool ranks a player's opponents).
+  - The rewrite narrowed "who got 2nd at ceo 2025" to the singles event in 2 of 3 seeds, and made one follow-up read as answered, so the model called no tool and invented details. It costs a call per later turn (36 calls, 20 s).
+  - The 45 questions (`20261119-webfixes`): 130 of 135 runs pass the automatic stages, from 131. Lost: q05 seed 1 (the top 10 named only as "PlayerID 74433") and q44 seed 0 (a WHERE asking one row to be both players). Hand drafts: q39 seed 0 wrong (Boomie's 1v1 medals read as his total), q05 seeds 0 and 2 partly (the acno? bug), q34 seeds 0 and 1 partly; the no-tool check now has the model look the name up on the unanswerable questions, and q36's false alarms are gone.
+  - Model time per run went from 12.1 s to 22.1 s because the server slowed (about 106 tokens a second on 2026-11-18, 61 in the last runs), not the fixes: output per run rose 8%.
+  - Fix 3 had a bug: `stated()` read "**acno?**" as a question and blanked the space after "3." with it, so the number check flagged the 3 (q05 seeds 0 and 2, and on the live page).
+- **Decided 2026-11-20**, built after the runs and not measured yet: keep the cues and remove the model rewrite (removed in the commit after the log's entry); c3 turn 2's check reads the record in any wording (`says_record`, b0f93b7); the acno? fix (3a7981b); names for "PlayerID 74433" and "Player ID 74433" (6e4e12b); "cb" for "crew battle" as an event term (f3b880e).
+
+- **The fourth round: failure mechanisms, not fixes per question** (2026-11-20, commits 1d2c4f1 to 5620824, all offline and not measured with the model; the running design note is [`docs/agent-mechanisms.md`](agent-mechanisms.md), and the audit of question kinds against the tools [`docs/question-audit.md`](question-audit.md)). Findings 21-29 of the testing notes, and the open measured misses, grouped by mechanism and fixed in order of open failures:
+  - M3, facts the model makes (6 open): the claim check (`claim_check.py`: an answer sending the user to the database, or calling a result wrong with no tool saying so, goes back once, then is left out); the number check's agreement (a figure about one player or one mode needs a row about them); `player_results` with no `top` counts each placement and lists the results at the best one; `head_to_head` gives each record from both sides.
+  - M2, the tools (5): `since` and `until` on every template that takes a year, and `head_to_head`'s year, window and event (`templates.Narrowing`); `region`; `rank_pairs`; `power_rankings`.
+  - M1, reading the question (4): the prompt's "Reading the question" (an open word gets the reading the data supports, said in the answer; words about the present never mean all time); the scope check (`scope.py`); worked examples ex33 and ex34 for the present.
+  - M4, the conversation (3): the page's note in a message of its own, copies of it taken out of answers; a question about what the page showed is one about the answer; possessives ("renivics").
+  - Replayed on the recorded runs: the claim check flags 7 of 784 answers, all its kind; the agreement 5 of 759, 4 of them wrong figures (q39 seed 0's among them); the scope check 1 of 545 template calls, finding 29's.
+  - c8 turn 2's `shown` line is the page's real format (`figures.summary`, bb8321e on claude/web-app), and c14-c17 cover findings 21-29 (not verified yet). The audit's set (`eval/questions/audit.toml`, 49 questions) and runner (`eval/audit.py`) report failures by mechanism.
+  - Waiting on the user: the definition of "strongest right now"; verifying c14-c19; a definition for streaks. (c9 turn 1 is spelled "mojakn" since 2026-11-21, as the user decided; upsets were defined that day.)
+- **Round five: findings 30-35 and upsets** (2026-11-21, commits 2be1f0e to the latest, offline and not measured with the model; in [`docs/agent-mechanisms.md`](agent-mechanisms.md)):
+  - M3: a count word counting a result's tied rows or its top is supported, and a left-out claim that restates kept numbers gets no line (30); a record is checked from its owner's side, the subject's in a list of opponents, and goes back when it matches only reversed (34); placeholders, a condition said removed after an empty query, and a characterization ("dominates") a close record doesn't support go back (33, 35). A record supports one with at least twice as many wins as losses and at least 2 wins ahead (accepted by the user, 2026-11-21).
+  - M5, answer writing (new): IDs beside names taken out unless asked or needed (31); tool talk (32) and an unasked "as requested" (35) go back.
+  - M4: a question about the page has its own note (`settling.PAGED`: explain the figure, don't judge the answer) (32); every check's message says the user hasn't seen the draft, and a final answer loses "Corrected Answer:" and its draft talk (34).
+  - M2 and M1: `rank_pairs(player_id, by="record", min_sets)` for a player's best records (34); `upsets`, by the user's definition (the lower seed, the higher initial_seed at that event, won; the biggest seed difference).
+  - Replayed on the recorded runs: the record check flags only finding 34's two reversed records in 883 drafts and answers; the new claim kinds 14 claims in 751 answers, all of their kind; finding 30's draft passes clean.
+  - c9 turn 1 is "what are mojakn stats"; c18 and c19 cover findings 30-35 (not verified yet).
+- **Round six: the fixes the 2026-11-21 runs point to** (2026-11-21, af2d9bc to the latest, approved by the user, offline and not measured with the model; in [`docs/agent-mechanisms.md`](agent-mechanisms.md) and the log):
+  - The `rank_pairs` regression first: `side="opponents"` ranks the other players' records against a player (`by="rate"`, at least 5 sets unless `min_sets`, or `by="record"`), and the scope check refuses once a `rank_pairs` call with a player and no side when the question asks for that side ("who has the best record against X", "lost to", "who beat X"; not "X's record vs Y"). q08 and q40 give their verified answers on eval-v1.
+  - The scope check refuses once a `player_results` call with a `top` when the question asks for a best placement (a03, c15).
+  - New: `rank_players(never_won)`, `player_sets` (one player's sets at an event or in a window), `dominant_wins` (the dominance rule, and `flawless`; q11's verified answer), and earnings named in "Choosing a tool" (q05).
+  - The page's card is kept in the settling context, with the question it was shown beside, until a newer one; doubt in a page question ("are you sure? ... in the graphic") is a dispute about the card's figures (c8 turn 4). A question asking where a figure comes from keeps the page's note (`settling.DOUBTS` apart from the source cues).
+  - c8 turns 3 and 5 check the window's rows (24 events together, 4 wins), so a right answer taken from the previous turn's results passes (the user's decision): the 2026-11-21 run rescores to 109 of 144 turns, from 103.
+- **Round six's reruns 1-3** (2026-11-21, at 2aecbc7, in the log): they don't look right, so the model comparison didn't run then. The user had it run anyway, before the fixes (next bullet).
+  - The conversations: 34 of 60 turns, from 37. The 13 questions: 35 of 39 runs pass the automatic stages, from 30. The audit: 27 of 48 turns, from 29, with six of its checks asking for `run_sql` where round six added templates.
+  - Worked: q08 (3 of 3 by hand), a03, c15 turn 1, c8 turn 4 (2 of 3), and the new templates' audit answers (a14, a15, a34, a39). Every q05 run gives the top earners.
+  - Not right:
+    - "best record" taken as `by="rate"` with a 5-set minimum: c19 turn 1, a50, and c16 turn 1;
+    - `side="opponents"` rows misread (their `opponent` column is the player asked about): q40 is right by hand in 1 of 3, and in a28 the record check sent the right records back as reversed and left them out;
+    - `dominant_wins` unnarrowed takes over 30 s with the agent's x64 Python (a35);
+    - c8 turn 5's recheck made no call;
+    - c15 turn 2 looked up "analyze" as an event.
+- **The model comparison** (2026-11-21, at 87ea61e, whose agent code is 2aecbc7's, in the log; asked for by the user before round six's fixes): qwen3:8b on seeds 0-2 and qwen3:14b and qwen3:30b on seed 0, the 45 questions by id and all 19 conversations at seed 0 (`--model` on `harness.py` and `conversations.py`, f7aadf8 and 87ea61e). Every seed-0 answer was drafted by hand ("needs review").
+  - The 45 questions, seed 0 by hand: qwen3:8b 36 right, 7 partly and 2 wrong; qwen3:14b 32, 6 and 7; qwen3:30b 36, 6 and 3. Automatic stages: 130 of 135 (8b), 44 and 42 of 45.
+  - The conversations at seed 0: 34, 38 and 37 of 48 turns. Counting the checks' misreadings as right: 34, 39 and 38.
+  - Model time per question: 18.4 s, 25.1 s and 17.6 s; per turn 24.1 s, 31.3 s and 19.2 s.
+  - `ollama ps`: 10.0, 14 and 21 GB, each at 100% GPU with a context of 32768, nomic-embed-text beside it, no reloads.
+  - qwen3:14b wrote the answer inside its thinking with an empty reply in 6 of 45 answers and one turn. The loop ends with no answer, though each thinking held a right one.
+  - qwen3:30b answered q15 from its training cutoff ("the data only goes up to 2025"): the prompt says when the data starts, not when it ends.
+  - The bigger models avoid qwen3:8b's records read from the wrong side (q23, q27, q40), its `mode` arguments that `head_to_head` and `team_results` refuse (17 calls, and a thinking loop to the output cap in c2 turn 2), and q44. No model avoids c19 turn 1's 5-set minimum (14b and 30b set it themselves), a recheck that makes no call (8b c8 t5, 14b c10 t2, 30b c8 t4-5), or c8 turn 2 read as the partnership. qwen3:14b still looks up "analyze" (c15 turn 2).
+  - Found in scoring: the conversation scorer's grounded check leaves out the page's card line, which the agent counts; `says_record` reads a list item without its lead-in; c19 turn 2's `calls_with` refuses a right `by="rate"` call.
+- **Decided 2026-11-21 after the comparison: qwen3:30b is the default model** (`react.MODEL`, d733144; the web app reads it too, `app/server/runner.py` on claude/web-app). The empty-reply fix is skipped (14b only).
+- **Round seven: the comparison's fixes** (2026-11-21, 2cf5fc5 to c80fe6d, one commit each, approved by the user, offline and not measured with the model; in [`docs/agent-mechanisms.md`](agent-mechanisms.md) and the log):
+  - scoring: the grounded check counts the card line (`react.page_rows`, shared with the agent); `says_record` reads a list item with its lead-in; c18 turn 1 asks for the tied top's figures (34, 15-19, 17-17), and c19 turn 2 accepts `by="rate"` with `min_sets=1`;
+  - M2: `rank_pairs` takes no default minimum on a player's own records (5 stays for `side="opponents"`), and an emptied ranking's note gives the most sets any pair has; the opponents' side's columns are `wins_vs_<name>` and `losses_vs_<name>`, which the record check reads, and a list under them is read from each listed player's side; `head_to_head` and `team_results` take `mode`; `dominant_wins` counts its runs in two queries (7.9 s at most with x64 Python, from over 30); `event_results` says when a name covers both a 1v1 and a 2v2 event; the audit's six `run_sql` checks accept round six's templates;
+  - M1: the prompt says the data's latest results are from the snapshot's newest date (2026-09-27), so no event reads as still to come; two players' record reads as against each other unless the question says partners or team, the answer saying which, with a refusal once of `team_results` with a partner (`scope.RECORD_WITH`);
+  - M4: a recheck that still calls no tool has the loop run the calls the questioned answer rested on (`react.rested_on`: the call whose result holds the disputed numbers, or `player_results` for a disputed card); a follow-up naming players after a ranking keeps its measure (`settling.ranking`); request words such as "analyze" aren't content words (`mentions.REQUEST`);
+  - M5: a misspelling of a name a tool returned is put right in code and traced (`react.spelled_right`): on 921 recorded answers, 3 swaps, all real.
+- **The final measurement** (2026-11-21, qwen3:30b at 0b7ee3d, seeds 0-2; the log's entry "the final measurement, and a summary of the results", which the report cites). **After it the agent changed only for bugs** (the user's decision, until the freeze was lifted on 2026-12-21).
+  - The 45 questions by hand: 113 of 135 runs right (84%), 14 partly; 34 of 45 right in every seed. On 2026-11-08 (qwen3:8b): 94 of 135 (70%) and 25 of 45. Automatic stages 129 of 135; 20.0 s of model time per run.
+  - The 19 conversations: 120 of 144 turns pass every check (83%), 126 of 144 right by hand; c1-c7 55 of 60. 110 of 144 on 2026-11-21 morning, rescored with today's checks.
+  - The audit set: 158 of 162 turns (98%), from 137.
+  - The known limitations, by mechanism, are in the entry. Among them:
+    - no template for a set's details or an event's size (q20, q42);
+    - set scores put at the wrong event;
+    - "best record" with a minimum the model sets itself;
+    - the card's golds called medals;
+    - a team string split at a name's pipe ("SiB | Wess");
+    - totals left unstated;
+    - the number check not counting the prompt's own facts (q34), fixed after it (7f49596).
+  - Two bugs in round seven's recheck, found in the final run, were fixed after it (40996f9). A recheck's template SQL reached the model and wasn't in the trace. An answer after a recheck was checked as if the turn had looked nothing up.
+- **An addition after the final measurement** (2026-11-22, 8f3409a and 477513d, from the user's live test; offline, not in the final numbers; in the log):
+  - `team_head_to_head` gives one 2v2 team's record and sets against another;
+  - `rank_pairs(player_id, partner_id)` ranks the teams a duo faced;
+  - the scope check refuses `head_to_head` once for "X and Y vs Z and W".
+  - On eval-v1, "raydish and megd vs moni and animefan1266" gives 1-0, 3-2 at the Autumn Championship NA 2026 2v2. A small targeted run with the model waits for the user.
+- **Two more after the final measurement** (2026-11-22, be0b938 to 041b38c, the user's requests; offline, in the log):
+  - the prompt says to query the views with run_sql when no template fits, and that every question about the results gets a lookup; the no-tool check's messages say the same (`react.LOOK_UP`);
+  - `eval/questions/teams.toml` (c20-c24): the live session's 2v2 turns, not verified yet;
+  - arm B's switch, `react.Tools(templates=False)`: run_sql and the views only (`harness.py run --templates off`);
+  - `agent/anthropic_chat.py`, a second backend on the Anthropic Messages API (`harness.py run --backend anthropic`, claude-sonnet-5-5), for a Sonnet experiment: seed 0 of the 45 questions, templates on and off. Estimated at about $2 for both arms, $3 at the high end.
+  - The Sonnet experiment was first skipped, then run on the user's go-ahead (next bullet).
+- **The Sonnet experiment** (2026-11-22, the agent as frozen, in the log): claude-sonnet-5-5, seed 0 of the 45 questions, by hand: arm A (templates) 43 right and 2 partly, arm B (run_sql and the views only) 41 and 4, none wrong; qwen3:30b's seed 0 in the final measurement 37, 6 and 2. 45 of 45 automatic stages in each arm, 4.2 s and 4.8 s of model time per run, $0.46 and $0.45 (`20261122-sonnet-templates`, `20261122-sonnet-sqlonly`).
+  - With Sonnet the templates add little to accuracy; they mattered more for qwen3:8b's SQL.
+  - Found: a names-correction bug (q12, both arms): "Flowers", another candidate's exact name that a tool returned, was swapped for flowerVS as the question's spelling. Not fixed; the user decides.
+  - The verdicts wait for the user's review.
+- **The targeted run of the additions** (2026-11-22, qwen3:30b at 7f49596, seeds 0-2, in the log): q09, q35 and q36 9 of 9 right by hand, as in the final run; the 7 conversations 51 of 69 turns (53 in the final run, rescored with today's scorer); the audit items 10 of 12 (11); the team conversations c20-c24 21 of 27 by the checks, 19 right, 5 partly and 3 wrong by hand.
+  - Give-ups went from 2 to 0 (one through 40996f9). After a no-tool send-back the model queried 6 of 16 times, against 7 of 21: the run_sql rule doesn't show in these counts.
+  - `team_head_to_head` gave every two-team record right (9 turns). c20's "versed the most" still ranks each player's opponents in 2 of 3 seeds, and c22's "graphic" is the bracket link only in 2 of 3.
+  - A bug found in it, fixed after it (5c6b769): the names correction wrote the question's spelling over the start of the right name ("Moni--", and "Dragon!!" in the final run's c13 turn 3).
+- **Three bug fixes after the final measurement** (2026-11-22, 8ba7e18, 7f49596 and 5c6b769, the user's go-ahead; each replayed on the recorded runs, in the log):
+  - a tool's name cut out of an answer leaves a space (`claim_check.cut`): 5 final answers of the final run change, each by a space ("confirmed by thewith top=1");
+  - the prompt's own facts about the data, its first year and its newest results' date, are evidence for every answer (`react.prompt_facts`, `Shown.standing`; the user's decision on the question open since 2026-11-18). Of the final run's 69 check records with flagged numbers, 16 no longer fire (q34's six among them) and 2 fire for "$0" only. The conversation scorer counts the same facts;
+  - the question's spelling isn't swapped where the answer already writes the player's name or display: of 2,909 recorded turns, 11 drafts change, each a doubled ending ("Dragon!!" in c13 turn 3, the final run's 3 seeds among them; "Moni--" in c22 turn 2), and every other swap stays.
+- **The agent was frozen** (2026-11-22, the user's decision; lifted 2026-12-21): no more prompt or check changes, only fixes for bugs that break a live answer. The log's final entry ends with a section on everything changed after the final measurement, for the report.
+- **Three changes from a live comparison** (2026-11-22, 20b593d, c502d16 and 572081a, the user's request after the freeze; in the log):
+  - `rank_pairs`' 2v2 refusal points to run_sql on v_match_results, each match's side a team;
+  - worked example ex36, the two 2v2 teams that played each other most (gdsandstorm and Boomie against Cody Travis and Phazon, 25 sets, on eval-v1);
+  - the failed-calls check: an answer after every tool call failed goes back once, then what no tool returned is left out, plain names included (`Shown.named_claims`).
+  - On the question and its rewording, qwen3:30b seeds 0-2: 2 of 6 answers right, 4 of 6 queries right. 3 answers made up names for player IDs the query returned without names, which no check caught.
+- **The two proposals after it** (2026-11-22, 777372d to 118c7c7, the user's go-ahead; replayed offline, in the log):
+  - the answer check reads plain names after a result that gives player_ids without their names (`Shown.nameless`, IDs of 10,000 or more), and its message says how to look the names up (`NAMELESS`);
+  - the plain-name finder reads a word as a name only where it names (`plainly_named`), and skips names the results write out;
+  - ex36's note says to join players for the names, and to pair the sides on `side <> side`.
+  - Plain names in every answer, even with the finder tightened, flag 28 of 2,904 recorded answers, 17 of them false alarms, so the check reads them only after a nameless result: 7 of 54 answers flagged, all made-up or wrong names. That gives up 2 made-up names no other check reads, a40 seed 2's "*Mikael*" in the final audit run among them. Of the 10 answers after every call failed, the finder flags 2, from 6. A rerun of the two phrasings waits for the user.
+- **Checkpoint 5's measurement** (2026-11-22, d77c75d to 02738b4, the user's request after the freeze; in the log): the three-agent design built as an experiment arm beside the frozen agent, which doesn't change.
+  - `agent/pipeline.py`: an analyst (the loop with `evidence_only`, stopped before its answer), a reporter writing from the evidence packet alone, and a verifier (the loop's answer checks, then one model call on the question, the packet and the draft), in one LangGraph graph: a packet that can't answer goes back to the analyst once, a failed draft to the reporter at most twice, then it abstains. `harness.py run --pipeline three-agent`; `harness.py verify RUN`; the diagram in `docs/figures/`.
+  - The verifier alone on the final run's 132 answers: it flags 11 of the 22 not right (9 on the error the verdict names) and 9 of the 110 right (4 of them real slips the verdicts let pass); the misses are omissions and wrong queries.
+  - The pipeline on the 45 questions, seed 0, with a control (the single agent at the same commit, same evidence): 36 right, 5 partly, 4 wrong against 37, 6 and 2 (the final run's seed 0: 37, 6 and 2), at 43.2 s of model time per question against 13.5 s. The model's unsupported claims in the final answers: 3 in the control, none in the pipeline; but it abstained on q05 and q42, which the control answered right. Not kept, by Checkpoint 5's rule; the drafted verdicts wait for the user's review.
+  - The test used the evaluation set, since the held-out set is spent.
+
+**The evaluation set is verified** (2026-10-19): 45 questions in `eval/questions/questions.toml`, with candidate answers computed from eval-v1 (drafted 2026-10-10).
+- The user's verdicts: 42 yes, some with a note, and 3 partly (q05, q31, q44), each with what's right.
+- q38 (the top 5 by official 1v1 wins): Boomie's 12 official 1v1 wins (tied 8th) keep him out of the top 5.
+- From the review: q08 no longer accepts "no minimum" (Snowy!!), and q24 accepts the 2026 reading of "msi" only if the answer says "msi" is ambiguous.
+- The answers hold for eval-v1 only. A merge decided before eval-v2 can change them, as Boomie's proposal (in the merge review) would change q37 and q39.

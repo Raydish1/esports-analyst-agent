@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-HELDOUT_BEGAN = "20261108"  # the held-out set was verified on 2026-11-08 (CLAUDE.md)
+HELDOUT_BEGAN = "20261108"  # the held-out set was verified on 2026-11-08 (docs/code-notes.md)
 OWN = {"web"}  # the app's own live transcripts aren't recordings
 
 
