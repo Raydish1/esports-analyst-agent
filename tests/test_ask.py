@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -102,6 +103,8 @@ class SessionTest(Fixture):
         self.assertIn("## 2. now only 2v2", page)
         lines = self.transcript.with_suffix(".jsonl").read_text(encoding="utf-8").splitlines()
         self.assertEqual([json.loads(line)["turn"] for line in lines], [1, 2])
+        for line in lines:  # when each was asked, in UTC
+            self.assertEqual(datetime.fromisoformat(json.loads(line)["asked_at"]).utcoffset(), timedelta(0))
 
     def test_the_end_of_the_input_ends_a_session_and_trace_prints_each_step(self):
         printed = []

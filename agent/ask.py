@@ -147,7 +147,8 @@ class Session:
         self.conversation, self.path, self.header, self.traces = conversation, Path(path), header, []
 
     def ask(self, question):
-        trace = {"turn": len(self.traces) + 1, **self.conversation.ask(question)}
+        asked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        trace = {"turn": len(self.traces) + 1, "asked_at": asked_at, **self.conversation.ask(question)}
         self.traces.append(trace)
         self.save()
         return trace
