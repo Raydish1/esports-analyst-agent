@@ -87,6 +87,15 @@ class CuesTest(Fixture):
         for message in ["tell me about the 2v2 record", "who won the last one", "and that event"]:
             self.assertEqual(self.settle(message).how, "a follow-up (cues)", message)
 
+    def test_that_this_and_those_point_back_beside_a_superlative_too(self):
+        for message in ["who came second at that last event", "how did she place in this latest event?",
+                        "who won those top 5 events", "which of those was the biggest event", "was that the biggest event",
+                        "who won the last of those events", "when was the first time that event was held"]:
+            self.assertEqual(self.settle(message).how, "a follow-up (cues)", message)
+        for message in ["who is the player that won the last tournament", "which player that won most tournaments is oldest",
+                        "what was this year's biggest event"]:  # "that" after a player, and "this year"
+            self.assertEqual(self.settle(message).how, "as asked", message)
+
     def test_a_message_that_opens_as_a_follow_up_and_names_players_continues_with_them(self):
         ranking = Context("top 5 2v2 players in brawlhalla history")  # live, then "what about cody travis and phazon?"
         settled = self.settle("what about cody travis and raydish?", ranking)

@@ -41,6 +41,8 @@ REFERS = re.compile(r"\b(?:the|that|this|these|those)\s+(?:[\w'’-]+\s+){0,3}?(
 # win" were each taken to continue the question before them, and answered about its players or its reading (2026-12-21)
 DESCRIBING = {"best", "worst", "most", "least", "first", "last", "top", "number", "total"}
 NOT_SUPERLATIVES = {"midwest", "contest", "interest"}  # words ending in -est that rank nothing
+POINTING = {"the", "that", "this", "these", "those"}
+POINTED = {"the", "is", "are", "was", "were"}  # after "that" or "those": it stands for something said ("was that the ...")
 STARTS = {"in", "at", "for", "with", "against", "vs", "versus", "from", "since", "during", "before", "after",
           "without", "on", "by"}  # a fragment's first word: "in 2v2?", "at bcx 2022"
 FRAGMENT = 4  # words at most
@@ -228,15 +230,25 @@ def by_cues(message, context, resolver, event_words=frozenset()):
     return as_asked(message)
 
 
+def ranks(word):
+    """Whether a word is a superlative or a ranking word."""
+    return word in DESCRIBING or (len(word) > 4 and word.endswith("est") and word not in NOT_SUPERLATIVES)
+
+
 def points_back(message):
     """Whether the message points back at something said before ("the 2v2 record", "that event", "the north america
     one"): a REFERS phrase, unless a superlative or a ranking word describes its record, event or tournament ("the
-    longest tournament run", "the most tournaments"), which asks something new. "one" always points back ("the last
-    one")."""
+    longest tournament run", "the most tournaments"), which asks something new. These point back all the same:
+    - "one" ("the last one"), and an event named by a second word that points ("the last of those events");
+    - "that", "this", "these" or "those" with the ranking word or a number right after it ("that last event"), or
+      standing for something said ("was that the biggest event"). Not "the player that won the last event", where "that"
+      points at nothing, or "this year's biggest event"."""
     for found in REFERS.finditer(message):
-        words = [w.lower() for w in WORD.findall(found.group(0))]
-        if words[-1] in ("one", "ones") or not any(
-                w in DESCRIBING or (len(w) > 4 and w.endswith("est") and w not in NOT_SUPERLATIVES) for w in words[1:-1]):
+        first, *words, last = [w.lower() for w in WORD.findall(found.group(0))]
+        nearest = max((i for i, w in enumerate(words) if w in POINTING), default=-1)
+        if last in ("one", "ones") or not any(ranks(w) for w in words[nearest + 1:]):
+            return True
+        if first != "the" and (ranks(words[0]) or words[0].isdigit() or words[0] in POINTED):
             return True
     return False
 
