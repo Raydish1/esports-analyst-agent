@@ -475,7 +475,7 @@ class LosersRunEndingsTest(Fixture):
     """Events shaped like those on the live build whose runs came out wrong (2026-12-21)."""
 
     EVENTS = [("pl", "Pools Open", 5000, 0), ("wv", "Waves Open", 6000, 0), ("ns", "No Shows Open", 8000, 0),
-              ("wo", "Walkover Cup", 9000, 0), ("ff", "Forfeit Masters", 9500, 0)]
+              ("wo", "Walkover Cup", 9000, 0), ("ff", "Forfeit Masters", 9500, 0), ("td", "Two Days Open", 7000, 0)]
     BRACKETS = [
         # Pools Open, as Combo Breaker 2017: the pool has no start times and a higher ID than the top bracket. E wins two
         # losers' sets in the pool and one in the top bracket, then loses there.
@@ -494,6 +494,14 @@ class LosersRunEndingsTest(Fixture):
         ("wv-l3", "wv", [E], [D], 2, 1, 6220, "802", "losers", 2, "Losers Final"),
         ("wv-l4", "wv", [B], [E], 2, 0, 6230, "803", "losers", 1, "Losers Round 1"),
         ("wv-l5", "wv", [B], [F], 2, 1, None, "803", "losers", 2, "Losers Round 2"),
+        # Two Days Open, as CEO: Dreamland 2017 and MAX MODE 2025: each day's bracket has its own grand final, and only
+        # the second day's decides the event. E loses both. The second day's only start time is on a DQ, as at CEO.
+        ("td-l1", "td", [E], [D], 2, 0, 7010, "702", "losers", 1, "Losers Final"),
+        ("td-g1", "td", [A], [E], 3, 1, 7020, "702", "grand", 2, "Grand Final"),
+        ("td-w1", "td", [B], [F], 0, -1, 7100, "701", "winners", 1, "Winners Final"),
+        ("td-l2", "td", [E], [C], 2, 0, None, "701", "losers", 1, "Losers Semi-Final"),
+        ("td-l3", "td", [E], [D], 2, 1, None, "701", "losers", 2, "Losers Final"),
+        ("td-g2", "td", [B], [E], 3, 2, None, "701", "grand", 3, "Grand Final"),
         # No Shows Open, on start.gg: E gets through one set by C's DQ and goes out by their own, to D
         ("ns-l1", "ns", [E], [F], 2, 0, 8010, "951", "losers", 1, "Losers Round 1"),
         ("ns-l2", "ns", [E], [C], 0, -1, 8020, "951", "losers", 2, "Losers Quarter-Final"),
@@ -541,6 +549,11 @@ class LosersRunEndingsTest(Fixture):
     def test_a_reset_with_no_start_time_comes_after_its_final(self):
         self.assertEqual(self.runs("pools open", "B"),
                          [(1, "Losers Final", "Losers Final", 1, "lost the grand final reset", "A", "3-2, 1-3")])
+
+    def test_only_the_last_brackets_grand_final_ends_a_run(self):
+        self.assertEqual(self.runs("two days open", "E"), [
+            (2, "Losers Semi-Final", "Losers Final", 1, "lost the grand final", "B", "2-3"),
+            (1, "Losers Final", "Losers Final", 1, "went on to a later phase", None, None)])
 
     def test_a_run_goes_on_past_a_dq_the_side_got_through_and_ends_with_its_own(self):
         self.assertEqual(self.runs("no shows open", "E"),

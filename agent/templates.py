@@ -1571,7 +1571,9 @@ def in_order(path, first, decider):
 def event_runs(event_id, date, mode, sets, sides, first):
     """One event's runs: each side's sets in the order it played them (in_order), and its losers' sets won in a row,
     each closed by the set after it. A DQ or a forfeit closes a run only in the grand final, or as the side's last set
-    when it didn't go through: a run passes over any other, and over a Swiss or round robin phase."""
+    when it didn't go through: a run passes over any other, and over a Swiss or round robin phase. An early phase can
+    have a grand final of its own, as the first day had at CEO: Dreamland 2017 and MAX MODE 2025. The side that lost it
+    played on, so only the grand final of the last bracket (decider) says how the event ended."""
     finals = {s.group for s in sets.values() if s.bracket == "grand"}
     decider = max(finals, key=lambda group: (first[group] or 0, by_id(group)), default="")
     paths = {}
@@ -1579,6 +1581,9 @@ def event_runs(event_id, date, mode, sets, sides, first):
         for side in (1, 2):
             if (match_id, side) in sides:
                 paths.setdefault(tuple(sorted(sides[(match_id, side)])), []).append((s, side, match_id))
+
+    def decides(s):
+        return s.bracket == "grand" and s.group == decider
 
     def score(s, side):
         if s.winner is None or not s.scored:
@@ -1592,7 +1597,7 @@ def event_runs(event_id, date, mode, sets, sides, first):
         path = in_order(path, first, decider)
         last, _, last_id = path[-1]
         path = [(s, side, match_id) for s, side, match_id in path if s.bracket and (
-            s.winner or s.bracket == "grand" or (match_id == last_id and s.through != side))]
+            s.winner or decides(s) or (match_id == last_id and s.through != side))]
         streak = []
         for i, (s, side, match_id) in enumerate(path + [(None, None, None)]):
             bracket = s.bracket if s else None
@@ -1601,8 +1606,9 @@ def event_runs(event_id, date, mode, sets, sides, first):
                 continue
             if streak:  # the set after a run, or none, says how it ended
                 against = tuple(sorted(sides.get((match_id, 3 - side), ()))) if s else None
-                grand = [(g, sd) for g, sd, _ in path[i:] if g.bracket == "grand" and g.through]
-                if bracket == "grand":
+                grand = []
+                if s and decides(s):
+                    grand = [(g, sd) for g, sd, _ in path[i:] if g.through]  # its sets are the side's last
                     took = [g.through == sd for g, sd in grand]  # nothing, for a forfeit that names no winner
                     how = "unknown" if not took else "lost_final" if not took[0] else "won" if took[-1] else "lost_reset"
                 elif s and s.winner is None:
@@ -1613,10 +1619,8 @@ def event_runs(event_id, date, mode, sets, sides, first):
                     how, against = "went_on" if last.group != streak[-1].group else "unknown", None
                 runs.append(LosersRun(team, event_id, date, mode, len(streak), streak[0].name, streak[-1].name,
                                       len({x.group for x in streak}), how, against,
-                                      ", ".join(score(g, sd) for g, sd in grand) or None if bracket == "grand" else None))
+                                      ", ".join(score(g, sd) for g, sd in grand) or None))
                 streak = []
-            if bracket == "grand":
-                break  # a grand final ends the side's bracket
     return runs
 
 
