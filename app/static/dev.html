@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Questions · Cortex</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://api.fontshare.com">
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=bespoke-sans@400,500,700,800,900&display=swap">
+  <link rel="stylesheet" href="components.css">
+  <link rel="stylesheet" href="cortex.css">
+  <link rel="stylesheet" href="dev.css">
+  <script type="module" src="dev.js"></script>
+</head>
+<body class="dev debug-on">
+  <header class="site-header">
+    <div class="bar jag" data-jag="torn-bottom" data-seed="7">
+      <div class="logo">
+        <img src="logo.svg" alt="" width="44" height="47">
+        <span>Cortex</span>
+      </div>
+      <nav class="site-nav" aria-label="Main">
+        <a href="/">Ask</a>
+        <a href="#" class="active" aria-current="page">Questions</a>
+      </nav>
+    </div>
+  </header>
+
+  <form class="dev-login" id="login" hidden>
+    <h1>Questions</h1>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" maxlength="200" required>
+    <button type="submit">Log in</button>
+    <p class="dev-message" id="loginMessage" role="alert"></p>
+  </form>
+
+  <main class="dev-main" id="main" hidden>
+    <section class="dev-list" aria-label="Questions">
+      <div class="dev-tools">
+        <label for="search" class="visually-hidden">Search the questions</label>
+        <input id="search" type="search" placeholder="Search questions" autocomplete="off">
+        <label class="dev-check"><input id="flagged" type="checkbox"> Only flagged</label>
+        <button id="refresh" type="button">Refresh</button>
+      </div>
+      <p class="dev-count" id="count" role="status"></p>
+      <div id="rows"></div>
+    </section>
+    <section class="dev-detail" id="detail" aria-label="Conversation"></section>
+  </main>
+</body>
+</html>

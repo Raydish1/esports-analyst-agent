@@ -37,6 +37,19 @@ data. After a code change, `fly deploy` alone.
 
 `fly status`, `fly logs`, and `https://brawlhalla-cortex.fly.dev/healthz` (`{"ok": true}` once it's serving).
 
+## The questions page (`/dev`)
+
+`https://brawlhalla-cortex.fly.dev/dev` lists every question the live page answered, and opens each one to show what the
+agent did. It needs a password, and is off until one is set:
+
+- To set it, in PowerShell: `fly secrets set "DEV_PASSWORD=$(Read-Host 'New password')" --stage -a brawlhalla-cortex`,
+  with at least 12 characters and no double quotes. It asks for the password, so the shell's history doesn't keep it.
+  The next `fly deploy` applies it, or `fly secrets deploy` without a code change.
+- A login lasts 90 days in that browser. A new password ends every login, and removing the secret turns the page off.
+- After 20 wrong passwords in an hour, nobody can log in until the hour passes. A browser already logged in still works.
+- It leaves out questions that never ran (the site was busy, or the day's free answers were used) and calls to the MCP
+  server, which aren't saved. Questions from before 2026-12-22 show when their conversation last changed.
+
 ## Gemini (the live page's models)
 
 - The key: `fly secrets set GEMINI_API_KEY=...` (from https://aistudio.google.com; the free tier). Setting it restarts the

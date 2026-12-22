@@ -1,0 +1,60 @@
+/* The owner's questions page (dev.html, dev.js): the list on the left and the chosen conversation on the right, each
+   scrolling on its own; on a narrow screen, one at a time. Over components.css and cortex.css. */
+
+html:has(body.dev) { background: var(--bg); }
+.dev [hidden] { display: none; }
+.dev button, .dev-tools input[type="search"], .dev-login input {
+  border: 1px solid var(--line); background: #fff; color: var(--ink); padding: 9px 12px; font-size: 15px;
+}
+.dev button { cursor: pointer; font-weight: 700; }
+.dev button:hover { border-color: var(--orange); }
+
+.dev-login {
+  max-width: 340px; margin: 0 auto; padding: calc(var(--header-h) + 80px) 20px 40px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.dev-login h1 { margin: 0 0 10px; font-size: 34px; font-weight: 900; }
+.dev-login label { font-weight: 700; }
+.dev-login button { background: var(--orange); border-color: var(--orange); }
+.dev-message { margin: 0; min-height: 1.4em; color: var(--error); }
+
+.dev-main { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); height: 100vh; height: 100dvh; padding-top: var(--header-h); }
+.dev-list, .dev-detail { overflow-y: auto; min-width: 0; padding: 30px 24px 60px; }
+.dev-list { border-right: 1px solid var(--line); }
+.dev-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.dev-tools input[type="search"] { flex: 1 1 100%; min-width: 0; }
+.dev-check { display: flex; align-items: center; gap: 7px; margin-right: auto; font-size: 14px; font-weight: 700; }
+.dev-check input { width: 17px; height: 17px; margin: 0; accent-color: var(--orange); }
+.dev-count { margin: 14px 0 6px; font-size: 13px; color: var(--muted); }
+.dev-day { margin: 18px 0 4px; font-size: 13px; font-weight: 800; }
+
+.dev-row { display: block; padding: 11px 12px; margin: 0 -12px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
+.dev-row:hover { background: var(--surface-2); }
+.dev-row[aria-current="true"] { background: #fff; box-shadow: inset 4px 0 0 var(--orange); }
+.dev-q { display: block; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.dev-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.dev-flag { padding: 1px 7px; font-size: 12px; font-weight: 700; background: var(--warn-soft); color: var(--warn); }
+.dev-flag.failed { background: var(--error-soft); color: var(--error); }
+
+.dev-empty { color: var(--muted); }
+.dev-back { display: none; margin-bottom: 16px; }
+.dev-about { margin: 0 0 22px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.dev-turn { max-width: 860px; padding: 20px 22px; margin-bottom: 18px; background: var(--paper); scroll-margin-top: 20px; }
+.dev-turn.chosen { box-shadow: inset 4px 0 0 var(--orange); }
+.dev-turn h2 { margin: 0; font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
+.dev-answer { margin: 16px 0; }
+.dev-cards { margin: 0 0 16px; font-size: 13px; color: var(--muted); }
+.dev-turn > details > summary { cursor: pointer; font-weight: 700; color: var(--accent); }
+.dev-turn > details > .debug-panel { margin-top: 12px; }
+/* the turn already shows its question and its answer above the panel */
+.dev-turn .debug-panel > .dbg-title, .dev-turn .dbg-question, .dev-turn .dbg-end { display: none !important; }
+
+@media (max-width: 860px) {
+  .dev-main { grid-template-columns: minmax(0, 1fr); }
+  .dev-list { border-right: 0; }
+  .dev-main.open .dev-list, .dev-main:not(.open) .dev-detail { display: none; }
+  .dev-list, .dev-detail { padding: 30px 16px 50px; }
+  .dev-turn { padding: 16px; }
+  .dev-back { display: inline-block; }
+  .dev-tools input[type="search"] { font-size: 16px; }  /* smaller makes an iPhone zoom in */
+}

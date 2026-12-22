@@ -19,6 +19,7 @@ Routes:
     GET  /api/jobs/{id}/events                  the job's events (text/event-stream), from Last-Event-ID on
     GET  /api/jobs/{id}/poll?after=N            the same events as JSON, waiting up to POLL_WAIT s for one: for a
                                                 tunnel that holds streams back (a Cloudflare quick tunnel does)
+With DEV_PASSWORD set, also the owner's private page of every question asked, at /dev (devpage.py).
 """
 
 import argparse
@@ -41,6 +42,7 @@ from fastapi.responses import FileResponse, StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
+import devpage  # noqa: E402
 import figures  # noqa: E402
 import react  # noqa: E402
 from platform_clients import load_env  # noqa: E402  in ingest/, which react puts on the path
@@ -106,10 +108,11 @@ class Limiter:
 
 
 def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, earnings=True, preview=False, cards=None,
-               public=False, mcp=None):
+               public=False, mcp=None, dev=None):
     """The app around one source of models (runner.Replay or runner.Live) and one shared runner.ProgressTools.
     public: the page is open to anyone (a tunnel): each visitor's questions are limited (Limiter), and cards show only
-    the Stats API's earnings. mcp: an MCP server app (mcp_server.py) mounted at /mcp.
+    the Stats API's earnings. mcp: an MCP server app (mcp_server.py) mounted at /mcp. dev: the password that turns on the
+    owner's page at /dev (devpage.py), and the folder of transcripts it reads.
     earnings: whether stat cards show career earnings. preview: serve GET /api/preview/lifetime/{player_id}, a card
     without a question, for rendering and comparing cards (app/dev/compare_card.py); off unless asked for."""
     cards = cards or figures.Cards(tools, earnings=earnings, sources=("Stats API",) if public else None)
@@ -271,6 +274,8 @@ def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, ear
             response.headers["Cache-Control"] = "no-cache"
         return response
 
+    if dev:
+        devpage.add(app, dev["folder"], dev["password"], static, Limiter(devpage.WRONG_GUESSES))
     if asgi is not None:
         app.mount("/mcp", asgi)
     if static.exists():
@@ -415,6 +420,18 @@ def card_earnings(flag, env):
     return value in ("on", "1", "true", "yes")
 
 
+def dev_access(env):
+    """create_app's dev, or None when DEV_PASSWORD isn't set. One that's too short leaves the page off, and the site up."""
+    password = (env or "").strip()
+    if not password:
+        return None
+    if len(password) < devpage.SHORTEST:
+        print(f"DEV_PASSWORD needs at least {devpage.SHORTEST} characters: the page at /dev is off.")
+        return None
+    print("The questions page is at /dev.")
+    return {"folder": react.RAW / "web", "password": password}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="The demo web app: the agent behind a queue, streamed to the page.")
     parser.add_argument("--mode", choices=["replay", "live", "hosted"], default="replay",
@@ -470,7 +487,8 @@ def main(argv=None):
         mcp = mcp_server.build(path, f"http://127.0.0.1:{args.port}",
                                earnings_sources=("Stats API",) if args.public else None)
         print("MCP server at /mcp.")
-    uvicorn.run(create_app(source, tools, earnings=earnings, preview=args.preview, public=args.public, mcp=mcp),
+    uvicorn.run(create_app(source, tools, earnings=earnings, preview=args.preview, public=args.public, mcp=mcp,
+                           dev=dev_access(os.environ.get("DEV_PASSWORD"))),
                 host=args.host, port=args.port)
 
 
