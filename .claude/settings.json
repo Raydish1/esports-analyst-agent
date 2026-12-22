@@ -1,0 +1,50 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//**/.env)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(git clean *)",
+      "Bash(rm *data)",
+      "Bash(rm *data/)",
+      "Bash(rm *data/raw*)",
+      "Bash(rm *data/db/eval*)",
+      "PowerShell(git push *--force*)",
+      "PowerShell(git push -f *)",
+      "PowerShell(git push * -f*)",
+      "PowerShell(git push * +*)",
+      "PowerShell(git clean *)",
+      "PowerShell(Remove-Item *data)",
+      "PowerShell(Remove-Item *data *)",
+      "PowerShell(Remove-Item *data\\raw*)",
+      "PowerShell(Remove-Item *data/raw*)",
+      "PowerShell(Remove-Item *data\\db\\eval*)",
+      "PowerShell(Remove-Item *data/db/eval*)"
+    ],
+    "ask": [
+      "Bash(git push *main)",
+      "Bash(git push *main *)",
+      "Bash(fly deploy *)",
+      "Bash(flyctl deploy *)",
+      "Bash(*/.fly/bin/fly* deploy*)",
+      "Bash(py* ingest/crawl.py brackets*)",
+      "Bash(py* ingest/crawl.py cm*)",
+      "Bash(py* ingest/crawl.py entrants*)",
+      "Bash(py* ingest/crawl.py events*)",
+      "Bash(py* ingest/crawl.py gaps*)",
+      "Bash(py* ingest/crawl.py histories*)",
+      "Bash(py* ingest/crawl.py legends*)",
+      "Bash(py* ingest/crawl.py lookups*)",
+      "Bash(py* ingest/crawl.py pr*)",
+      "Bash(py* ingest/crawl.py standings*)",
+      "Bash(py* ingest/crawl.py teams*)",
+      "PowerShell(git push *main)",
+      "PowerShell(git push *main *)",
+      "PowerShell(fly deploy *)",
+      "PowerShell(flyctl deploy *)",
+      "PowerShell(py* ingest*crawl.py *)"
+    ]
+  }
+}

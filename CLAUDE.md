@@ -15,6 +15,7 @@ Keep this file to about 100 lines: rules and decisions that the code doesn't sho
   - An evaluation run with a model. Gemini's free quota is counted per Google project, so a run can use up the live site's day. A run on Ollama takes the user's GPU server, which their own live web app may be using. Sonnet costs money.
   - `fly deploy`, or anything else that changes the live site. A push to GitHub deploys nothing.
 - API keys and the Ollama server's address live only in `.env` (`.env.example` has the names) and, for the live site, in Fly's secrets.
+- `.claude/settings.json` blocks opening `.env`, force pushes, `git clean` and deleting `data/`. It asks the user before a push to `main`, a deploy or a crawl. The programs still read `.env` themselves. If a rule blocks something the user needs, give them the command and don't work around the rule.
 - Each session that edits code at the same time as another needs its own worktree. The database is only in the main folder, so link it from PowerShell: `cmd /c mklink /J <worktree>\data <main folder>\data`. To run the agent there, link `.env` too, with `mklink /H`. Before you remove a worktree, remove the link with `cmd /c rmdir <worktree>\data`.
 
 ## Data
