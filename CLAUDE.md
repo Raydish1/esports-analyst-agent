@@ -9,7 +9,7 @@ Keep this file to about 100 lines: rules and decisions that the code doesn't sho
 - Explain a significant design before you build it. Work in small steps, one commit each, and report after each step for review.
 - Before you commit a change, check it the way the `verify` skill describes.
 - Work goes on `claude/web-app`, which holds everything. Push after every commit (`git push origin HEAD:claude/web-app`), because the user follows progress on GitHub. Never force-push.
-- `main` is the public default branch. Fast-forward it to `claude/web-app` only when the user asks. GitHub accepts only a commit that has passed the Tests workflow, and refuses force pushes.
+- `main` is the public default branch. Fast-forward it to `claude/web-app` only when the user asks. Run `/code-review origin/main...claude/web-app` first, which follows the copy of `REVIEW.md` on `main`. GitHub accepts only a commit that has passed the Tests workflow, and refuses force pushes.
 - Ask the user before any of these:
   - A fetch beyond a small pilot, or a new crawl stage. The user starts long fetches in PowerShell, with a log under `data/`, so give them the exact command. After a pilot, report the requests, time, cache size, record counts, errors, and an estimate for the full run. Full runs of crawl stages 3 and 4 are on hold.
   - An evaluation run with a model. Gemini's free quota is counted per Google project, so a run can use up the live site's day. A run on Ollama takes the user's GPU server, which their own live web app may be using. Sonnet costs money.
