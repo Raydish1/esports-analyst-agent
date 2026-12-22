@@ -96,7 +96,7 @@ BRACKET_SETS = (
     " (SELECT group_concat(player_id) FROM (SELECT player_id FROM match_players WHERE match_id = m.match_id AND side = 1"
     " ORDER BY rowid)),"
     " (SELECT group_concat(player_id) FROM (SELECT player_id FROM match_players WHERE match_id = m.match_id AND side = 2"
-    " ORDER BY rowid))"
+    " ORDER BY rowid)), m.round_name"
     " FROM matches m WHERE m.event_id = ? AND m.bracket_side IS NOT NULL")
 # The rounds a top 8 is drawn in, named as the broadcast names them, the last of each side last
 WINNERS_ROUNDS = ("WINNERS QUARTER-FINAL", "WINNERS SEMI-FINAL", "WINNERS FINAL")
@@ -419,12 +419,16 @@ class Cards:
         except sqlite3.OperationalError:  # no round columns: eval-v1
             return None
         sets = [{"id": r[0], "group": r[1], "side": r[2], "round": r[3], "scores": (r[4], r[5]), "winner": r[6],
-                 "scored": bool(r[7]), "dq": r[8], "start": r[9] or 0,
+                 "scored": bool(r[7]), "dq": r[8], "start": r[9] or 0, "name": r[12] or "",
                  "players": tuple([int(i) for i in (ids or "").split(",") if i] for ids in (r[10], r[11]))} for r in rows]
         grand = [s for s in sets if s["side"] == "grand"]
         if not grand:
             return None
-        last = max(grand, key=lambda s: s["start"])["group"]
+        opened = {}  # each bracket's first start, for a grand final with none: v_bracket_sets' in_last_bracket
+        for s in sets:
+            if s["start"]:
+                opened[s["group"]] = min(s["start"], opened.get(s["group"], s["start"]))
+        last = max(grand, key=lambda s: (s["start"] or opened.get(s["group"], 0), len(s["group"]), s["group"]))["group"]
         drawn, joined = drawn_top(sets, [last]), False
         if drawn and drawn["size"] < 8 and (pool := feeding_pool(sets, last)):
             whole = drawn_top(sets, [pool, last])
@@ -657,8 +661,9 @@ def drawn_top(sets, groups):
                     for n in sorted({s["round"] for s in mine})]
         return out
     winners, losers = rounds("winners"), rounds("losers")
+    # as v_bracket_sets numbers them: start.gg gives a final and its reset one round number, and a few have no start time
     finals = sorted((s for s in sets if s["group"] == groups[-1] and s["side"] == "grand"),
-                    key=lambda s: (s["round"] or 0, s["start"]))
+                    key=lambda s: (s["round"] or 0, s["name"], s["id"]))
     size = next((n for n, tail in TOPS if [len(r) for r in losers[-len(tail):]] == tail), None)
     if size is None or not winners or len(winners[-1]) != 1 or len(finals) > 2:
         return None

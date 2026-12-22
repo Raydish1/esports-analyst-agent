@@ -220,9 +220,9 @@ def partnership(pid, partner, row=(20, 0, 3, 9, 2), **args):
     return call("team_results", {"player_id": pid, "partner_id": partner, **args}, out), out
 
 
-def bset(match_id, side, number, first, second, won, scores, start, group="g1"):
+def bset(match_id, side, number, first, second, won, scores, start, group="g1", name=None):
     """A BRACKET_SETS row: a 1v1 set between players first and second, won by side won (1 or 2)."""
-    return (match_id, group, side, number, *scores, won, 1, None, start, str(first), str(second))
+    return (match_id, group, side, number, *scores, won, 1, None, start, str(first), str(second), name)
 
 
 # A top 8 with all eight in winners, as a big bracket's last rounds: the quarter-finals listed out of bracket order
@@ -286,6 +286,21 @@ class BracketTest(unittest.TestCase):
                                                 ["P1 3-1 P6"], ["P5 3-2 P1"]])  # round 12 isn't the top 8's
         self.assertEqual((matches([b["grand"]]), b["grand_rounds"], b["mode"]), ([["P3 3-1 P5"]], ["GRAND FINAL"], "1v1"))
 
+    def test_a_reset_with_no_start_time_is_drawn_after_its_final(self):  # DreamHack Dallas 2023's 1v1
+        rows = [r for r in EIGHT if r[2] != "grand"] + [
+            bset("G2", "grand", 17, 3, 5, 1, (3, 0), None, name="Grand Final Reset"),
+            bset("G1", "grand", 17, 3, 5, 2, (2, 3), 20, name="Grand Final")]
+        b = Stub(bracket=rows).one_bracket(ONE)
+        self.assertEqual((matches([b["grand"]]), b["grand_rounds"]),
+                         ([["P3 2-3 P5", "P3 3-0 P5"]], ["GRAND FINAL", "GRAND FINAL RESET"]))
+
+    def test_the_last_bracket_is_the_one_played_last_when_no_grand_final_has_a_start_time(self):  # CEO: Dreamland's 2v2
+        day = lambda rows, group, by: [(r[0] + group, group, *r[2:9], None if r[2] == "grand" else r[9] + by, *r[10:])  # noqa: E731
+                                       for r in rows if r[1] == "g1"]
+        first, second = day(FOUR, "d1", 0), day(EIGHT, "d2", 100)
+        for rows in (first + second, second + first):
+            self.assertEqual(Stub(bracket=rows).one_bracket(ONE)["size"], 8)
+
     def test_a_top_8_at_the_end_of_a_big_bracket_starts_at_its_semi_finals(self):
         b = Stub(bracket=BIG).one_bracket(ONE)
         self.assertEqual((b["size"], b["winners_rounds"]), (8, ["WINNERS SEMI-FINAL", "WINNERS FINAL"]))
@@ -293,7 +308,7 @@ class BracketTest(unittest.TestCase):
         self.assertNotIn("P8", str(matches(b["winners"]) + matches(b["losers"])))  # out in 9th, not in the top 8
 
     def test_a_quarter_finals_disqualified_side_counts_as_out(self):
-        dq = ("A", "g1", "winners", 7, 0, -1, None, 1, 2, 4, "1", "8")  # 8 disqualified, so never in the losers' rounds
+        dq = ("A", "g1", "winners", 7, 0, -1, None, 1, 2, 4, "1", "8", None)  # 8 disqualified, so never in the losers' rounds
         b = Stub(bracket=[r for r in BIG if r[0] not in ("A", "L12-0")] + [dq]).one_bracket(ONE)
         self.assertEqual(b["winners_rounds"], ["WINNERS SEMI-FINAL", "WINNERS FINAL"])
 
