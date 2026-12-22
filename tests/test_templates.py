@@ -588,6 +588,10 @@ class LosersRunEndingsTest(Fixture):
             numbers = self.view("grand_final", event)
             self.assertEqual((numbers[f"{event}-g1"], numbers[f"{event}-g2"]), (1, 2), event)
 
+    def test_the_views_last_bracket_is_the_one_whose_grand_final_decided_the_event(self):
+        self.assertEqual(self.view("in_last_bracket", "td"),
+                         {"td-l1": 0, "td-g1": 0, "td-l2": 1, "td-l3": 1, "td-g2": 1})
+
     def test_ended_takes_a_dq_as_a_model_may_write_it(self):
         for word in ("disqualified", "DQ", "DQ'd", "forfeit"):
             rows = self.call("losers_runs", ended=word)["tables"][0]["rows"]

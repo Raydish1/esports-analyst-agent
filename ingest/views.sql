@@ -387,15 +387,18 @@ CREATE VIEW v_bracket_sets AS
 -- One row per player (canonical) per counted set with its place in its bracket: v_match_results' sets, with the side
 -- and round their platform gave them. Builds from 2026-12-21 keep rounds; eval-v1 has none, so it gets no such view.
 --   bracket_group    the bracket a set was played in: a start.gg pool or a Challengermode stage. An event can have
---                    several, played one after another (pools, then a top 16, then a top 8): order them by their
---                    first start_time.
+--                    several, played one after another (pools, then a top 16, then a top 8). Order a player's by that
+--                    player's first start_time in each: when pools run in waves, the next phase starts before the last
+--                    wave does.
 --   bracket_side     'winners', 'losers' or 'grand' (the grand final's sets).
 --   round_number     the round on its side, counting up toward that side's final; round_name as the platform names it
 --                    ('Losers Quarter-Final', 'Lower Round 3', 'Grand Final Reset').
 --   grand_final      on a grand final's sets, 1 for the first set and 2 for the reset; NULL elsewhere. Counted by
 --                    round, then name: a Challengermode final and its reset share a name, and start.gg's share a round
 --                    ('Grand Final', 'Grand Final Reset') and may have no start time.
---   in_last_bracket  1 for a set in the event's last bracket, the one with its grand final.
+--   in_last_bracket  1 for a set in the event's last bracket, the one with its grand final. An early phase can have a
+--                    grand final of its own (CEO: Dreamland 2017, MAX MODE 2025), so it's the one whose grand final came
+--                    last, by its start time, or by its bracket's first when it has none.
 --   side, side_players, won, games_won, games_lost, is_scored: as v_match_results. DQs, forfeits and ties are left
 --                    out there, as neither a win nor a loss, so a run of wins passes over them.
 -- A run through the losers' bracket, a side's losers sets won in a row, can span phases: a pool's losers bracket can
@@ -410,7 +413,9 @@ SELECT r.player_id, r.match_id, r.event_id, r.competition_key, r.mode, r.format,
             AND (g.round_number, g.round_name, g.match_id) < (m.round_number, m.round_name, m.match_id)) END AS grand_final,
        COALESCE(m.bracket_group = (
          SELECT g.bracket_group FROM matches g WHERE g.event_id = m.event_id AND g.bracket_side = 'grand'
-          ORDER BY g.start_time DESC LIMIT 1), 0) AS in_last_bracket,
+          ORDER BY COALESCE(g.start_time, (SELECT MIN(b.start_time) FROM matches b
+                                            WHERE b.event_id = g.event_id AND b.bracket_group = g.bracket_group)) DESC,
+                   LENGTH(g.bracket_group) DESC, g.bracket_group DESC LIMIT 1), 0) AS in_last_bracket,
        r.side, r.side_players, r.won, r.games_won, r.games_lost, r.is_scored
 FROM v_match_results r
 JOIN matches m ON m.match_id = r.match_id

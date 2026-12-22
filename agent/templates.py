@@ -1541,6 +1541,13 @@ def by_id(group):
     return len(str(group)), str(group)
 
 
+def last_bracket(sets, first):
+    """The bracket whose grand final decided the event, as v_bracket_sets' in_last_bracket picks it: the one whose grand
+    final came last, by its start time, or by its bracket's first when it has none. None without a grand final."""
+    finals = [s for s in sets.values() if s.bracket == "grand"]
+    return max(finals, key=lambda s: (s.start or first[s.group] or 0, by_id(s.group))).group if finals else None
+
+
 def in_order(path, first, decider):
     """A side's sets at one event [(set, side, match_id)] in the order it played them: bracket by bracket, and in each
     the winners' side, the losers' and the grand final, by round.
@@ -1573,9 +1580,8 @@ def event_runs(event_id, date, mode, sets, sides, first):
     each closed by the set after it. A DQ or a forfeit closes a run only in the grand final, or as the side's last set
     when it didn't go through: a run passes over any other, and over a Swiss or round robin phase. An early phase can
     have a grand final of its own, as the first day had at CEO: Dreamland 2017 and MAX MODE 2025. The side that lost it
-    played on, so only the grand final of the last bracket (decider) says how the event ended."""
-    finals = {s.group for s in sets.values() if s.bracket == "grand"}
-    decider = max(finals, key=lambda group: (first[group] or 0, by_id(group)), default="")
+    played on, so only the last bracket's (last_bracket) says how the event ended."""
+    decider = last_bracket(sets, first)
     paths = {}
     for match_id, s in sets.items():
         for side in (1, 2):
