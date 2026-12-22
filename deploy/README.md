@@ -12,7 +12,7 @@ worked examples with Gemini's embedding (`RETRIEVAL_EMBED=gemini`, deploy/start.
 
 ## The first deploy
 
-From this folder's repository root (the web-app worktree), with flyctl (`iwr https://fly.io/install.ps1 -useb | iex`
+From the repository's root, with flyctl (`iwr https://fly.io/install.ps1 -useb | iex`
 in PowerShell, if it isn't installed):
 
 1. `fly auth login`

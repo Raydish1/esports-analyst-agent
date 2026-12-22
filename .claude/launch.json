@@ -1,0 +1,39 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-preview",
+      "runtimeExecutable": "py",
+      "runtimeArgs": ["-3.14", "app/server/main.py", "--preview"],
+      "port": 8000
+    },
+    {
+      "name": "cards-preview",
+      "runtimeExecutable": "py",
+      "runtimeArgs": ["-3.14", "app/server/main.py", "--preview", "--port", "8003"],
+      "port": 8003,
+      "autoPort": false
+    },
+    {
+      "name": "web-live-public",
+      "runtimeExecutable": "py",
+      "runtimeArgs": ["-3.14", "app/server/main.py", "--mode", "live", "--public"],
+      "port": 8000,
+      "autoPort": false
+    },
+    {
+      "name": "web-live",
+      "runtimeExecutable": "py",
+      "runtimeArgs": ["-3.14", "app/server/main.py", "--mode", "live"],
+      "port": 8000,
+      "autoPort": false
+    },
+    {
+      "name": "stream-live",
+      "runtimeExecutable": "py",
+      "runtimeArgs": ["-3.14", "app/server/main.py", "--mode", "live", "--port", "8005"],
+      "port": 8005,
+      "autoPort": false
+    }
+  ]
+}
