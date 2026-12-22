@@ -15,6 +15,7 @@ Run the test files that cover the change:
 py -3.14 -m unittest discover -s tests -p test_settling.py
 ```
 
+- To find the test files for a module, search for its import: `grep -lE "(import|from) figures" tests/*.py`.
 - Use `py -3.14`, which has every package. The other Python (`python`, 3.12) skips the tests that need Chroma, LangGraph or the Anthropic SDK.
 - Go through `discover`. `python -m unittest tests.test_settling` fails, because some test files import a helper from `tests/`. A pattern can match several files, such as `-p "test_web*.py"`.
 - The whole suite takes several minutes here. GitHub runs it on every push in about a minute, and `gh run list --workflow tests.yml --limit 3` shows the results.
@@ -44,16 +45,29 @@ A question takes about 40 seconds and about 3 requests of Gemini's free quota, w
 
 ## The web app and its cards (`app/`)
 
+No test runs the page's JavaScript, so these steps are the only check for a change in `app/static/`.
+
 1. Start the server with `preview_start` and the name `web-preview` (`.claude/launch.json`). It replays recorded answers through the real loop and tools on the live build, so it needs no model. If port 8000 is taken, the user may be serving the site from it. Leave that server alone, and start `cards-preview` on port 8003.
-2. Wait until `/healthz` returns `{"ok":true}`, which takes 20 to 60 seconds.
-3. Click one of the example questions under the chat. Replay knows only recorded questions.
-4. Check that the answer arrives, that the figures on the card match the answer, and that the card's 1v1 and 2v2 switches work. Then check that the browser console has no errors.
-5. Take a screenshot of the result. If the layout changed, take one at 375 pixels wide too.
-6. Stop the server you started.
+2. Wait until `/healthz` returns `{"ok":true}`, which can take a minute.
+3. Ask a recorded question that draws the card you need. The first three are buttons under the chat. Type the last one.
 
-To check a card for one player, open `/preview.html?player=<player_id>`. To check something that only a live model shows, start `stream-live`, which runs on port 8005, and ask one or two questions.
+   | Question | Cards |
+   |---|---|
+   | who won worlds 2019 1v1 | a leaderboard and a bracket |
+   | whats bbballoonboy's 1v1 record vs impala | a head-to-head and its sets |
+   | rank the top 5 players by official 1v1 wins | a leaderboard |
+   | How many medals does Balloonboy have? | one player's lifetime stats |
 
-The MCP server has no tests. After a change to `app/server/mcp_server.py`, run `py -3.14 app/server/main.py --mcp --port 8007` in the background and wait for `/healthz`. Then call the changed tool at `http://127.0.0.1:8007/mcp/` with the `mcp` package's client (`streamablehttp_client`), and stop the server.
+4. Open **How I got this** under the card, and check the card's figures against the tool results there. Don't check them against the answer. The replies were recorded in November 2026 and the live build has newer results, so some of their numbers are out of date.
+5. Check that the card's 1v1 and 2v2 switches work, and that the browser console has no errors.
+6. Take a screenshot of the result. If the layout changed, take one at 375 pixels wide too.
+7. Stop the server you started.
+
+To draw one card without a question, open `/preview.html?player=<player_id>`, `/preview.html?team=<id>,<id>` for a partnership, or `/preview.html?teams=<id>,<id>,<id>,<id>` for two teams. That page loads `broadcast.js` but not `cards.js`, so check a change to `cards.js` on the main page.
+
+To check something that only a live model shows, start `stream-live`, which runs on port 8005, and ask one or two questions.
+
+The MCP server has no tests. It serves the agent's tools, and draws its cards with the same `figures.py` and `broadcast.js`. After a change to one of those or to `app/server/mcp_server.py`, run `py -3.14 app/server/main.py --mcp --port 8007` in the background and wait for `/healthz`. Then call a tool that uses the change at `http://127.0.0.1:8007/mcp/` with the `mcp` package's client (`streamablehttp_client`), and stop the server.
 
 ## The builder (`ingest/`, `curation/`)
 
