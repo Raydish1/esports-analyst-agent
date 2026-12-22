@@ -2,6 +2,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "eval"))
@@ -9,6 +10,14 @@ import conversations  # noqa: E402
 from conversations import Turn, score_turn  # noqa: E402
 
 NAMES = {142100: "megD", 160000: "Raydish", 147569: "capsar"}
+# eval-v1's first year and newest results' date, which the scorer reads from the snapshot, and data/ isn't committed
+FACTS = {"years": [2017, 2026], "dates": [(2026, 9, 27)]}
+
+
+def setUpModule():
+    stub = mock.patch.object(conversations.react, "prompt_facts", return_value=FACTS)
+    stub.start()
+    unittest.addModuleCleanup(stub.stop)
 
 
 def call(name, arguments, observation, **marks):
