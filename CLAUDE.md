@@ -7,6 +7,7 @@ Keep this file to about 100 lines: rules and decisions that the code doesn't sho
 ## Working here
 
 - Explain a significant design before you build it. Work in small steps, one commit each, and report after each step for review.
+- Before you commit a change, check it the way the `verify` skill describes.
 - Work goes on `claude/web-app`, which holds everything. Push after every commit (`git push origin HEAD:claude/web-app`), because the user follows progress on GitHub. Never force-push.
 - `main` is the public default branch. Fast-forward it to `claude/web-app` only when the user asks. GitHub accepts only a commit that has passed the Tests workflow, and refuses force pushes.
 - Ask the user before any of these:
