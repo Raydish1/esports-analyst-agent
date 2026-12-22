@@ -2,6 +2,65 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-21: how losers' runs end, and the other bugs a review found
+
+**What it asked.** Before `main` caught up with `claude/web-app`, a code review of the branch (`/code-review high`)
+found seven bugs. Five were in that day's work on bracket rounds, one in the follow-up rule and one in
+`dominant_wins`. The user asked for all of them to be fixed first.
+
+**Setup.** Eight commits, each with tests (785 unit tests pass):
+- `losers_runs` orders a side's brackets by the side's own first start in each. One order per event was wrong. A pool
+  with no start times sorted after the top bracket, and when pools run in waves, the next phase starts before the last
+  wave does.
+- A run that a DQ or a forfeit ended says so (`disqualified`). It said "went on to a later phase". A grand final that
+  a DQ settled now ends the run as won or lost, and a run whose end the data doesn't show says that (`unknown`).
+- Only the grand final of the event's last bracket ends a run as won or lost. At CEO: Dreamland 2017 (2v2) and MAX
+  MODE 2025 (1v1) the first day's bracket has a grand final too, and it was taken as the event's.
+- `v_bracket_sets.grand_final` counts by round, then by name. It counted by start time, and some resets have none.
+- `v_bracket_sets.in_last_bracket` goes by the bracket's first start when its grand final has none. `losers_runs` uses
+  the same rule.
+- `settling.points_back` lets "that", "this", "these" and "those" point back beside a superlative too ("who came second
+  at that last event"). "The player that won the last event" still asks something new.
+- `dominant_wins`' note about wins with unscored sets names both partners of a 2v2 team.
+- The web app's bracket card had its own copy of the two bracket rules, with the same mistakes. The review didn't
+  cover it. Comparing every card with the corrected view found it.
+
+**Results.** On the live build (20261221T192017Z), 1,783 sides at 375 events have a different run or ending:
+
+| How the run ended | Before | After |
+|---|---|---|
+| lost in the losers' bracket | 72,863 | 72,944 |
+| went out by a DQ or a forfeit | no such ending | 1,622 |
+| lost the grand final | 373 | 371 |
+| won the event | 126 | 127 |
+| lost the grand final reset | 101 | 102 |
+| ended in a way the data doesn't show | no such ending | 7 |
+| went on to a later phase | 1,779 | 2 |
+| all runs | 75,242 | 75,175 |
+
+- The order alone changed 158 sides at 14 events. wrenchd's run at Combo Breaker 2017 is 4 wins (it was 3), and
+  Remmy's at Shine 2017 is 9 (it was 5).
+- The endings agree with the placements. Every run that won placed 1st, and every one that lost the grand final or
+  its reset placed 2nd. The one exception is Lineal at SEA League Week 1/4, whose standings are wrong at the source.
+- The longest runs that lost a reset are as logged below: Emperor's 11, SireXDD's 10, Kyato's 9 and powerbh's 9.
+- Working out every run takes 31 s with the agent's Python (it took 24 s) and peaks at 39 MB (34 MB), because it also
+  reads the DQs and each bracket's first start.
+- `grand_final` finds 231 resets (it found 226), and the number agrees with the name at every start.gg set.
+  `in_last_bracket` changes only at CEO: Dreamland. At all 599 events with a grand final, the last one's winner placed
+  1st. The view is as fast as before.
+- `points_back`, on 48 messages written and labelled for this: the old rule missed 18 of the 26 follow-ups and the new
+  one misses none. Neither takes any of the 22 new questions as a follow-up. None of the 252 distinct messages recorded
+  changes.
+- All 605 bracket cards match the view. Before, DreamHack Dallas 2023's 1v1 card drew the reset ahead of the final.
+- Through the agent on Gemini (gemini-3.5-flash-lite, with retrieval, one run each), "what was assaconda's longest
+  losers run and how did it end?" gives 8 wins at the North America Mammoth Cup (2020) and a DQ or forfeit against
+  FeebleStar. "who won that last event?" after it is taken as a follow-up, and gets that event's winners.
+
+**Decided.** All of it stays. The live site gets it with the next deploy.
+
+Not measured: the evaluation set. eval-v1 has no rounds, so of these only `dominant_wins`' note could change an answer
+there.
+
 ## 2026-12-21: superlatives aren't follow-ups, and the longest runs to a win
 
 **What it asked.** In the user's live conversation, "tell me the top 5 longest tournament runs to the win" came after
