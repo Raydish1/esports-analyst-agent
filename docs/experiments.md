@@ -8,7 +8,7 @@ One entry per experiment, newest first: what it asked, how it was set up, what i
 found seven bugs. Five were in that day's work on bracket rounds, one in the follow-up rule and one in
 `dominant_wins`. The user asked for all of them to be fixed first.
 
-**Setup.** Eight commits, each with tests (785 unit tests pass):
+**Setup.** Nine commits, each with tests (785 unit tests pass):
 - `losers_runs` orders a side's brackets by the side's own first start in each. One order per event was wrong. A pool
   with no start times sorted after the top bracket, and when pools run in waves, the next phase starts before the last
   wave does.
@@ -20,7 +20,8 @@ found seven bugs. Five were in that day's work on bracket rounds, one in the fol
 - `v_bracket_sets.in_last_bracket` goes by the bracket's first start when its grand final has none. `losers_runs` uses
   the same rule.
 - `settling.points_back` lets "that", "this", "these" and "those" point back beside a superlative too ("who came second
-  at that last event"). "The player that won the last event" still asks something new.
+  at that last event"). "The player that won the last event" still asks something new. A second review of the finished
+  branch found that "that's" was missed ("so that's the last event?"), so "that's the" now reads as "that the".
 - `dominant_wins`' note about wins with unscored sets names both partners of a 2v2 team.
 - The web app's bracket card had its own copy of the two bracket rules, with the same mistakes. The review didn't
   cover it. Comparing every card with the corrected view found it.
@@ -50,7 +51,8 @@ found seven bugs. Five were in that day's work on bracket rounds, one in the fol
   1st. The view is as fast as before.
 - `points_back`, on 48 messages written and labelled for this: the old rule missed 18 of the 26 follow-ups and the new
   one misses none. Neither takes any of the 22 new questions as a follow-up. None of the 252 distinct messages recorded
-  changes.
+  changes. With "that's" read too, 14 more labelled messages (8 follow-ups, 6 new questions) also come out right, and none
+  of the 255 messages recorded by then changes.
 - All 605 bracket cards match the view. Before, DreamHack Dallas 2023's 1v1 card drew the reset ahead of the final.
 - Through the agent on Gemini (gemini-3.5-flash-lite, with retrieval, one run each), "what was assaconda's longest
   losers run and how did it end?" gives 8 wins at the North America Mammoth Cup (2020) and a DQ or forfeit against

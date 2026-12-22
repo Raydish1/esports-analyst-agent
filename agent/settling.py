@@ -43,6 +43,7 @@ DESCRIBING = {"best", "worst", "most", "least", "first", "last", "top", "number"
 NOT_SUPERLATIVES = {"midwest", "contest", "interest"}  # words ending in -est that rank nothing
 POINTING = {"the", "that", "this", "these", "those"}
 POINTED = {"the", "is", "are", "was", "were"}  # after "that" or "those": it stands for something said ("was that the ...")
+THATS = re.compile(r"\bthat['’]?s\s+(?=the\b)", re.I)  # "that's the last event", read as "that the last event"
 STARTS = {"in", "at", "for", "with", "against", "vs", "versus", "from", "since", "during", "before", "after",
           "without", "on", "by"}  # a fragment's first word: "in 2v2?", "at bcx 2022"
 FRAGMENT = 4  # words at most
@@ -241,9 +242,10 @@ def points_back(message):
     longest tournament run", "the most tournaments"), which asks something new. These point back all the same:
     - "one" ("the last one"), and an event named by a second word that points ("the last of those events");
     - "that", "this", "these" or "those" with the ranking word or a number right after it ("that last event"), or
-      standing for something said ("was that the biggest event"). Not "the player that won the last event", where "that"
-      points at nothing, or "this year's biggest event"."""
-    for found in REFERS.finditer(message):
+      standing for something said ("was that the biggest event", "that's the last event?"). Not "the player that won
+      the last event" or "the player that's won the most events", where "that" points at nothing, or "this year's
+      biggest event"."""
+    for found in REFERS.finditer(THATS.sub("that ", message)):
         first, *words, last = [w.lower() for w in WORD.findall(found.group(0))]
         nearest = max((i for i, w in enumerate(words) if w in POINTING), default=-1)
         if last in ("one", "ones") or not any(ranks(w) for w in words[nearest + 1:]):

@@ -90,9 +90,11 @@ class CuesTest(Fixture):
     def test_that_this_and_those_point_back_beside_a_superlative_too(self):
         for message in ["who came second at that last event", "how did she place in this latest event?",
                         "who won those top 5 events", "which of those was the biggest event", "was that the biggest event",
-                        "who won the last of those events", "when was the first time that event was held"]:
+                        "who won the last of those events", "when was the first time that event was held",
+                        "so that's the last event?", "thats the biggest brawlhalla event right", "that’s the first tournament?"]:
             self.assertEqual(self.settle(message).how, "a follow-up (cues)", message)
         for message in ["who is the player that won the last tournament", "which player that won most tournaments is oldest",
+                        "who's the player that's won the most tournaments",
                         "what was this year's biggest event"]:  # "that" after a player, and "this year"
             self.assertEqual(self.settle(message).how, "as asked", message)
 
