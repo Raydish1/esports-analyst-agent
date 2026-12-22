@@ -673,6 +673,26 @@ class DominantWinsTest(Fixture):
         self.assertIn("by is 'dominance' or 'sets'", self.call("dominant_wins", by="games")["error"])
 
 
+class UnscoredTeamWinTest(Fixture):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        add_brackets(cls.path, [("ud", "Unscored Duos", 5000, 1)], [  # as CEO 2019's 2v2: one set of the winners' has no score
+            ("ud-1", "ud", [D, C], [A, B], 3, 0, 5001, "u1", "winners", 1, "Winners Final"),
+            ("ud-2", "ud", [D, C], [E, F], 3, 0, 5002, "u1", "grand", 2, "Grand Final")])
+        db = sqlite3.connect(cls.path)
+        db.execute("UPDATE matches SET side1_score = NULL, side2_score = NULL WHERE match_id = 'ud-2'")
+        db.executemany("INSERT INTO placements VALUES ('ud', ?, ?, ?, 'startgg', 't')",
+                       [(D, 1, 2), (C, 1, 2), (A, 2, 1), (B, 2, 1)])
+        db.commit()
+        db.close()
+
+    def test_a_2v2_win_with_an_unscored_set_is_credited_to_both_partners(self):
+        out = self.call("dominant_wins", mode="2v2", top=1)
+        self.assertEqual([r[1] for r in self.rows(out, "official wins")], ["A / B"])  # the scored win ranks first
+        self.assertIn("would rank near the top: C / D, Unscored Duos. Say so in one line.", " ".join(out["notes"]))
+
+
 class PlayerResultsTest(Fixture):
     def test_results_are_counted_by_mode_with_the_first_the_latest_and_the_list(self):
         out = self.call("player_results", player_id=A)

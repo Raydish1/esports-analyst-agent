@@ -1388,9 +1388,12 @@ def dominant_wins(query, tools, top=5, mode=None, player_id=None, flawless=False
         runs = [r for r in runs if r.games_lost == 0 and not r.unscored_sets]
     names = dict(query.rows("SELECT player_id, name FROM players WHERE player_id IN"
                             f" ({', '.join(sorted({str(r.player_id) for r in runs})) or 'NULL'})"))
+
+    def credited(ids):
+        return " / ".join(str(names.get(p)) for p in ids)
     ranked = ranked_runs(runs, names, order)
     rows = ranked if flawless else [(rank, run, ids) for rank, run, ids in ranked if rank <= top]
-    listed = [[rank, " / ".join(str(names.get(p)) for p in ids), ids if len(ids) > 1 else ids[0],
+    listed = [[rank, credited(ids), ids if len(ids) > 1 else ids[0],
                set_event(r.tournament_name, r.event_name), r.start_date, r.mode, r.sets_played, r.sets_dropped,
                r.games_won, r.games_lost, r.unscored_sets] for rank, r, ids in rows]
     notes = ((narrow.found.notes + status_notes(query, narrow.found.events)) if narrow.found else []) + narrow.notes
@@ -1410,11 +1413,12 @@ def dominant_wins(query, tools, top=5, mode=None, player_id=None, flawless=False
     # a run with unscored sets that would rank near the top on its scored games alone, in one line
     if not flawless and order == "dominance":
         bar = max((r.games_lost for _, r, _ in rows if not r.unscored_sets and r.games_lost is not None), default=0)
-        buried = [r for _, r, _ in ranked if r.unscored_sets and r.games_lost is not None and r.games_lost <= bar][:3]
+        buried = [(r, ids) for _, r, ids in ranked
+                  if r.unscored_sets and r.games_lost is not None and r.games_lost <= bar][:3]
         if buried:
             notes.append("Ranked after them, as their runs have sets with no recorded score, though their scored games"
                          " would rank near the top: " + "; ".join(
-                             f"{names.get(r.player_id)}, {set_event(r.tournament_name, r.event_name)}" for r in buried)
+                             f"{credited(ids)}, {set_event(r.tournament_name, r.event_name)}" for r, ids in buried)
                          + ". Say so in one line.")
     if not listed:
         notes.append("No official win here fits." if flawless or player or narrow else "No official wins here.")
