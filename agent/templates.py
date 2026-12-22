@@ -1432,11 +1432,13 @@ def dominant_wins(query, tools, top=5, mode=None, player_id=None, flawless=False
 
 # How a run through the losers' bracket ended, by the value of its argument, as the table says it
 ENDINGS = {"won": "won the event", "lost_reset": "lost the grand final reset", "lost_final": "lost the grand final",
-           "lost_in_losers": "lost in the losers' bracket", "went_on": "went on to a later phase"}
+           "lost_in_losers": "lost in the losers' bracket", "disqualified": "went out by a DQ or a forfeit",
+           "went_on": "went on to a later phase", "unknown": "ended in a way the data doesn't show"}
 ENDING_WORDS = {"reset": "lost_reset", "lost_the_reset": "lost_reset", "lost_grand_final_reset": "lost_reset",
                 "grand_final": "lost_final", "lost_grand_final": "lost_final", "lost_the_grand_final": "lost_final",
                 "eliminated": "lost_in_losers", "lost": "lost_in_losers", "won_the_event": "won", "win": "won",
-                "champion": "won"}
+                "champion": "won", "dq": "disqualified", "dqed": "disqualified", "dq_d": "disqualified",
+                "disqualification": "disqualified", "forfeit": "disqualified", "forfeited": "disqualified"}
 SIDE_ORDER = {"winners": 0, "losers": 1, "grand": 2}  # a side's sets in one bracket, in the order it plays them
 
 
@@ -1449,14 +1451,15 @@ def ending(value):
     return word
 
 
-RUNS_SECONDS = 300  # reading every bracket set, once per snapshot (all_runs): about 20 s with the agent's Python
+RUNS_SECONDS = 300  # reading every bracket set, once per snapshot (all_runs): about 30 s with the agent's Python
 RUNS, RUNS_LOCK = {}, threading.Lock()
 
 
 @dataclass(frozen=True, slots=True)
 class LosersRun:
-    """A side's losers' bracket sets won in a row at one event, and how the run ended (ENDINGS), read from the set after
-    it: against whom, and the grand final's scores from the run's side, its reset second. Sides are player_ids, sorted."""
+    """A side's losers' bracket sets won in a row at one event, and how the run ended (ENDINGS), read from the set that
+    ended it: against whom, and the grand final's scores from the run's side, its reset second. Sides are player_ids,
+    sorted."""
     team: tuple
     event_id: str
     date: str
@@ -1472,9 +1475,9 @@ class LosersRun:
 
 def all_runs(path, ran=None):
     """Every run through the losers' bracket at the snapshot's official events, crew battles left out, worked out once
-    per snapshot and kept, as a build never changes: about 300,000 sets, which took 37 s to read through
-    v_bracket_sets with the agent's Python. ran gets the SQL when this call reads them. The live server starts it in
-    the background (app/server/main.py), so no visitor waits for it."""
+    per snapshot and kept, as a build never changes: about 430,000 sets, 30 s with the agent's Python. ran gets the SQL
+    when this call reads them. The live server starts it in the background (app/server/main.py), so no visitor waits
+    for it."""
     with RUNS_LOCK:
         if path not in RUNS:
             RUNS[path] = runs_of(path, ran if ran is not None else [])
@@ -1482,31 +1485,37 @@ def all_runs(path, ran=None):
 
 
 def runs_of(path, ran):
-    """The runs of all_runs, read from the tables by v_match_results' rules (no DQs, forfeits or ties: neither a win
-    nor a loss, so a run passes over them), one event at a time: holding every set at once took 560 MB."""
+    """The runs of all_runs, read from the tables by v_match_results' rules, one event at a time: holding every set at once
+    took 560 MB. DQs and forfeits on the losers' side and in the grand final come too, with no winner: they're neither a
+    win nor a loss, but can end a run. Reading the winners' side's as well took 20 s more and changed no run."""
     query = Query(path, RUNS_SECONDS)
     runs = []
     try:
         events = {e: (d, m) for e, d, m in query.rows(
             "SELECT v.event_id, v.start_date, v.counts_as FROM v_events v WHERE v.is_official = 1"
             " AND v.counts_as IS NOT NULL AND COALESCE(v.format, '') <> 'crew_battle'")}
+        # each bracket's first start, from every set: 26 brackets have a start time on DQs alone, one of them the
+        # bracket that decided CEO: Dreamland's 2v2 in 2017
+        first = dict(query.rows("SELECT m.bracket_group, MIN(m.start_time) FROM matches m GROUP BY m.bracket_group"))
+        merged = dict(query.rows("SELECT p.player_id, p.canonical_id FROM players p WHERE p.canonical_id <> p.player_id"))
         sql = ("SELECT m.event_id, m.match_id, m.bracket_group, m.bracket_side, m.round_number, m.round_name, m.start_time,"
-               " m.winner_side, m.side1_score, m.side2_score, m.is_scored, mp.side, p.canonical_id FROM matches m"
-               " JOIN match_players mp ON mp.match_id = m.match_id JOIN players p ON p.player_id = mp.player_id"
-               " WHERE m.bracket_side IS NOT NULL AND m.is_no_contest = 0 AND m.winner_side IS NOT NULL"
+               " m.winner_side, COALESCE(m.winner_side, m.reported_winner_side), m.side1_score, m.side2_score, m.is_scored,"
+               " mp.side, mp.player_id FROM matches m JOIN match_players mp ON mp.match_id = m.match_id"
+               " WHERE m.winner_side IS NOT NULL OR (m.is_no_contest = 1 AND m.bracket_side IN ('losers', 'grand'))"
                " ORDER BY m.event_id")
         query.ran.append(sql)
         current, sets, sides = None, {}, {}
         for row in query.db.execute(sql):
             if row[0] != current:
                 if current in events:
-                    runs += event_runs(current, *events[current], sets, sides)
+                    runs += event_runs(current, *events[current], sets, sides, first)
                 current, sets, sides = row[0], {}, {}
             if current in events:
-                sets[row[1]] = BracketSet._make(row[2:11])
-                sides.setdefault((row[1], row[11]), set()).add(row[12])
+                if row[1] not in sets:
+                    sets[row[1]] = BracketSet._make(row[2:12])
+                sides.setdefault((row[1], row[12]), set()).add(merged.get(row[13], row[13]))
         if current in events:
-            runs += event_runs(current, *events[current], sets, sides)
+            runs += event_runs(current, *events[current], sets, sides, first)
         ran.extend(query.ran)
     finally:
         query.close()
@@ -1516,11 +1525,12 @@ def runs_of(path, ran):
 class BracketSet(NamedTuple):
     """A set as all_runs reads it, with its place in its bracket."""
     group: str
-    bracket: str  # its side there: winners, losers or grand
+    bracket: str | None  # its side there: winners, losers or grand; None in a Swiss or round robin phase
     number: int | None
     name: str | None
     start: int | None
-    winner: int
+    winner: int | None  # None for a DQ or a forfeit
+    through: int | None  # the winner, or the side a DQ or a forfeit let through: a 0-0 on Challengermode seldom says
     score1: int | None
     score2: int | None
     scored: int
@@ -1545,27 +1555,25 @@ def in_order(path, first, decider):
     for s, side, _ in path:
         if s.start:
             own[s.group] = min(own.get(s.group, s.start), s.start)
-        if s.bracket == "losers" and s.winner != side:
+        if s.bracket == "losers" and s.through == 3 - side:
             out.add(s.group)
 
     def place(entry):
         s, _, match_id = entry
-        when = own.get(s.group) or (math.inf if s.group in out else first[s.group])
-        # by name after the round: a start.gg grand final and its reset are in one round, and may have no start time
-        return (s.group == decider, when, by_id(s.group), SIDE_ORDER[s.bracket], s.number or 0, s.name or "", s.start or 0,
-                match_id)
+        when = own.get(s.group) or (math.inf if s.group in out else first[s.group] or 0)
+        # by name after the round: a start.gg grand final and its reset are in one round, and may have no start time.
+        # A forfeit goes before a set played in the same round: Challengermode can have both for one series
+        return (s.group == decider, when, by_id(s.group), SIDE_ORDER.get(s.bracket, 0), s.number or 0, s.name or "",
+                s.winner is not None, s.start or 0, match_id)
     return sorted(path, key=place)
 
 
-def event_runs(event_id, date, mode, sets, sides):
+def event_runs(event_id, date, mode, sets, sides, first):
     """One event's runs: each side's sets in the order it played them (in_order), and its losers' sets won in a row,
-    each closed by the set after it."""
-    starts = {}
-    for s in sets.values():
-        starts.setdefault(s.group, []).append(s.start)
-    first = {group: min(filter(None, times), default=0) for group, times in starts.items()}
+    each closed by the set after it. A DQ or a forfeit closes a run only in the grand final, or as the side's last set
+    when it didn't go through: a run passes over any other, and over a Swiss or round robin phase."""
     finals = {s.group for s in sets.values() if s.bracket == "grand"}
-    decider = max(finals, key=lambda group: (first[group], by_id(group)), default="")
+    decider = max(finals, key=lambda group: (first[group] or 0, by_id(group)), default="")
     paths = {}
     for match_id, s in sets.items():
         for side in (1, 2):
@@ -1573,8 +1581,8 @@ def event_runs(event_id, date, mode, sets, sides):
                 paths.setdefault(tuple(sorted(sides[(match_id, side)])), []).append((s, side, match_id))
 
     def score(s, side):
-        if not s.scored:
-            return "won" if s.winner == side else "lost"
+        if s.winner is None or not s.scored:
+            return ("won" if s.through == side else "lost") + (" by DQ or forfeit" if s.winner is None else "")
         return f"{s.score1}-{s.score2}" if side == 1 else f"{s.score2}-{s.score1}"
 
     runs = []
@@ -1582,6 +1590,9 @@ def event_runs(event_id, date, mode, sets, sides):
         if not any(s.bracket == "losers" and s.winner == side for s, side, _ in path):
             continue  # no run
         path = in_order(path, first, decider)
+        last, _, last_id = path[-1]
+        path = [(s, side, match_id) for s, side, match_id in path if s.bracket and (
+            s.winner or s.bracket == "grand" or (match_id == last_id and s.through != side))]
         streak = []
         for i, (s, side, match_id) in enumerate(path + [(None, None, None)]):
             bracket = s.bracket if s else None
@@ -1590,17 +1601,19 @@ def event_runs(event_id, date, mode, sets, sides):
                 continue
             if streak:  # the set after a run, or none, says how it ended
                 against = tuple(sorted(sides.get((match_id, 3 - side), ()))) if s else None
-                grand = [(g, sd) for g, sd, _ in path[i:] if g.bracket == "grand"]
-                if bracket == "losers":
+                grand = [(g, sd) for g, sd, _ in path[i:] if g.bracket == "grand" and g.through]
+                if bracket == "grand":
+                    took = [g.through == sd for g, sd in grand]  # nothing, for a forfeit that names no winner
+                    how = "unknown" if not took else "lost_final" if not took[0] else "won" if took[-1] else "lost_reset"
+                elif s and s.winner is None:
+                    how = "disqualified"
+                elif bracket == "losers":
                     how = "lost_in_losers"
-                elif bracket == "grand":
-                    took = [g.winner == sd for g, sd in grand]
-                    how = "lost_final" if not took[0] else "won" if took[-1] else "lost_reset"
                 else:
-                    how, against = "went_on", None
+                    how, against = "went_on" if last.group != streak[-1].group else "unknown", None
                 runs.append(LosersRun(team, event_id, date, mode, len(streak), streak[0].name, streak[-1].name,
                                       len({x.group for x in streak}), how, against,
-                                      ", ".join(score(g, sd) for g, sd in grand) if bracket == "grand" else None))
+                                      ", ".join(score(g, sd) for g, sd in grand) or None if bracket == "grand" else None))
                 streak = []
             if bracket == "grand":
                 break  # a grand final ends the side's bracket
@@ -1650,9 +1663,9 @@ def losers_runs(query, tools, top=5, mode=None, player_id=None, ended=None, year
         notes.append(merged(given, player, name))
     notes.append("A run is a side's losers' bracket sets won in a row at one event, every phase included (a pool's"
                  " losers' bracket can lead into the next phase's, and brackets counts them). DQs and forfeits are"
-                 " neither wins nor losses, so a run passes over them; crew battles are left out. ended is how the set"
-                 " after the run went, and grand_final the grand final's scores from the run's side, its reset second."
-                 " Say what a run counts.")
+                 " neither wins nor losses: a run passes over one the side got through and ends with one that put it"
+                 " out. Crew battles are left out. ended is how the run ended, ended_against who the side met then, and"
+                 " grand_final the grand final's scores from the run's side, its reset second. Say what a run counts.")
     if left:
         notes.append(f"Past {RANKED_AT_MOST} rows a tie isn't split, so {sum(len(g) for g in left)} more runs are counted"
                      " but not listed.")
@@ -1883,17 +1896,18 @@ TEMPLATES = {t.name: t for t in (
         "Runs through the losers' (lower) bracket at official events: a side's losers' bracket sets won in a row at one"
         " event, every phase included, the longest first and every tie included, with the round each run began and"
         " ended in, how it ended (won the event, lost the grand final reset, lost the grand final, lost in the losers'"
-        " bracket, or went on to a later phase), against whom, and the grand final's scores. ended keeps the runs that"
-        " ended one way; with player_id, that player's runs. It counts the losers' side alone: a whole run to a win,"
-        " every set counted, is dominant_wins with by=\"sets\". Use it for the longest losers' runs, a player's runs,"
-        " or who came through the losers' bracket to win, or forced a reset and lost it, narrowed to a mode, a year, a"
-        " time window, a region or an event when the question is.",
+        " bracket, went out by a DQ or a forfeit, or went on to a later phase), against whom, and the grand final's"
+        " scores. ended keeps the runs that ended one way; with player_id, that player's runs. It counts the losers'"
+        " side alone: a whole run to a win, every set counted, is dominant_wins with by=\"sets\". Use it for the longest"
+        " losers' runs, a player's runs, or who came through the losers' bracket to win, or forced a reset and lost it,"
+        " narrowed to a mode, a year, a time window, a region or an event when the question is.",
         {"top": {"type": "integer", "description": "how many ranks to return: 5 (the default)"},
          "mode": {"type": "string", "enum": ["1v1", "2v2"], "description": "one mode only; leave out for both"},
          "player_id": {"type": "integer", "description": "one player's runs: their player_id, from resolve_player"},
          "ended": {"type": "string", "enum": list(ENDINGS), "description": "only the runs that ended this way: won (won"
                    " the event), lost_reset (won the grand final's first set, then lost the reset), lost_final,"
-                   " lost_in_losers, or went_on"},
+                   " lost_in_losers, disqualified (went out by a DQ or a forfeit), went_on (to a later phase), or"
+                   " unknown (the data doesn't show it)"},
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},

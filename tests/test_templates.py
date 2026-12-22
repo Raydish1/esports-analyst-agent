@@ -474,7 +474,8 @@ class LosersRunsTest(Fixture):
 class LosersRunEndingsTest(Fixture):
     """Events shaped like those on the live build whose runs came out wrong (2026-12-21)."""
 
-    EVENTS = [("pl", "Pools Open", 5000, 0), ("wv", "Waves Open", 6000, 0)]
+    EVENTS = [("pl", "Pools Open", 5000, 0), ("wv", "Waves Open", 6000, 0), ("ns", "No Shows Open", 8000, 0),
+              ("wo", "Walkover Cup", 9000, 0), ("ff", "Forfeit Masters", 9500, 0)]
     BRACKETS = [
         # Pools Open, as Combo Breaker 2017: the pool has no start times and a higher ID than the top bracket. E wins two
         # losers' sets in the pool and one in the top bracket, then loses there.
@@ -492,7 +493,27 @@ class LosersRunEndingsTest(Fixture):
         ("wv-l2", "wv", [E], [C], 2, 0, 6210, "802", "losers", 1, "Losers Round 1"),
         ("wv-l3", "wv", [E], [D], 2, 1, 6220, "802", "losers", 2, "Losers Final"),
         ("wv-l4", "wv", [B], [E], 2, 0, 6230, "803", "losers", 1, "Losers Round 1"),
-        ("wv-l5", "wv", [B], [F], 2, 1, None, "803", "losers", 2, "Losers Round 2")]
+        ("wv-l5", "wv", [B], [F], 2, 1, None, "803", "losers", 2, "Losers Round 2"),
+        # No Shows Open, on start.gg: E gets through one set by C's DQ and goes out by their own, to D
+        ("ns-l1", "ns", [E], [F], 2, 0, 8010, "951", "losers", 1, "Losers Round 1"),
+        ("ns-l2", "ns", [E], [C], 0, -1, 8020, "951", "losers", 2, "Losers Quarter-Final"),
+        ("ns-l3", "ns", [E], [B], 2, 1, 8030, "951", "losers", 3, "Losers Semi-Final"),
+        ("ns-l4", "ns", [D], [E], 0, -1, 8040, "951", "losers", 4, "Losers Final"),
+        ("ns-g1", "ns", [A], [D], 3, 0, 8050, "951", "grand", 5, "Grand Final"),
+        # Walkover Cup, as the Brawlhalla Autumn Championship (BRZ) 2019: A is disqualified in the grand final. D has no
+        # set after a win, as two sides at BCX 2025.
+        ("wo-l0", "wo", [D], [C], 2, 0, 9005, "961", "losers", 1, "Losers Round 1"),
+        ("wo-l1", "wo", [F], [E], 2, 1, 9010, "961", "losers", 2, "Losers Final"),
+        ("wo-g1", "wo", [A], [F], -1, 0, 9020, "961", "grand", 2, "Grand Final"),
+        ("wo-g2", "wo", [A], [F], -1, 0, None, "961", "grand", 2, "Grand Final Reset"),
+        # Forfeit Masters, on Challengermode, whose 0-0 forfeits name no winner: E plays on after one and not after the
+        # other, and C's grand final is one.
+        ("ff-l1", "ff", [E], [F], 2, 0, 9510, "971", "losers", 1, "Lower Round 1"),
+        ("ff-l2", "ff", [C], [E], 0, 0, 9520, "971", "losers", 2, "Lower Round 2"),
+        ("ff-l3", "ff", [E], [D], 2, 1, 9530, "971", "losers", 3, "Lower Semi finals"),
+        ("ff-l4", "ff", [B], [E], 0, 0, 9540, "971", "losers", 4, "Lower Finals"),
+        ("ff-l5", "ff", [C], [D], 2, 0, 9550, "972", "losers", 1, "Lower Round 1"),
+        ("ff-g1", "ff", [A], [C], 0, 0, 9560, "972", "grand", 2, "Finals")]
 
     @classmethod
     def setUpClass(cls):
@@ -500,26 +521,49 @@ class LosersRunEndingsTest(Fixture):
         add_brackets(cls.path, cls.EVENTS, cls.BRACKETS)
         cls.tools = react.Tools(cls.path)
 
-    def runs(self, event):
-        """{players: (losers' wins, first round, last round, brackets, how it ended, against, the final's scores)}"""
+    def runs(self, event, players):
+        """[(losers' wins, first round, last round, brackets, how it ended, against, the final's scores)]"""
         out = self.call("losers_runs", event=event, top=9)
-        return {r[1]: tuple(r[6:]) for r in out["tables"][0]["rows"]}
+        return [tuple(r[6:]) for r in out["tables"][0]["rows"] if r[1] == players]
 
     def test_a_pool_with_no_start_times_comes_before_the_bracket_with_the_grand_final(self):
-        self.assertEqual(self.runs("pools open")["E"],
-                         (3, "Losers Round 1", "Losers Round 1", 2, "lost in the losers' bracket", "B", None))
+        self.assertEqual(self.runs("pools open", "E"),
+                         [(3, "Losers Round 1", "Losers Round 1", 2, "lost in the losers' bracket", "B", None)])
 
     def test_a_sides_brackets_go_by_its_own_sets_when_the_next_phase_starts_before_its_pool(self):
-        self.assertEqual(self.runs("waves open")["E"],
-                         (2, "Losers Round 1", "Losers Final", 1, "lost in the losers' bracket", "B", None))
+        self.assertEqual(self.runs("waves open", "E"),
+                         [(2, "Losers Round 1", "Losers Final", 1, "lost in the losers' bracket", "B", None)])
 
     def test_a_loss_with_no_start_time_in_a_later_bracket_ends_the_run(self):
-        self.assertEqual(self.runs("waves open")["F"],
-                         (1, "Losers Final", "Losers Final", 1, "lost in the losers' bracket", "B", None))
+        self.assertEqual(self.runs("waves open", "F"),
+                         [(1, "Losers Final", "Losers Final", 1, "lost in the losers' bracket", "B", None)])
 
     def test_a_reset_with_no_start_time_comes_after_its_final(self):
-        self.assertEqual(self.runs("pools open")["B"],
-                         (1, "Losers Final", "Losers Final", 1, "lost the grand final reset", "A", "3-2, 1-3"))
+        self.assertEqual(self.runs("pools open", "B"),
+                         [(1, "Losers Final", "Losers Final", 1, "lost the grand final reset", "A", "3-2, 1-3")])
+
+    def test_a_run_goes_on_past_a_dq_the_side_got_through_and_ends_with_its_own(self):
+        self.assertEqual(self.runs("no shows open", "E"),
+                         [(2, "Losers Round 1", "Losers Semi-Final", 1, "went out by a DQ or a forfeit", "D", None)])
+
+    def test_a_forfeit_with_no_winner_named_ends_a_run_only_as_the_sides_last_set(self):
+        self.assertEqual(self.runs("forfeit masters", "E"),
+                         [(2, "Lower Round 1", "Lower Semi finals", 1, "went out by a DQ or a forfeit", "B", None)])
+
+    def test_a_grand_final_won_by_dq_wins_the_event(self):
+        self.assertEqual(self.runs("walkover cup", "F"), [(1, "Losers Final", "Losers Final", 1, "won the event", "A",
+                                                           "won by DQ or forfeit, won by DQ or forfeit")])
+
+    def test_a_run_says_when_the_data_doesnt_show_how_it_ended(self):
+        self.assertEqual(self.runs("walkover cup", "D"),
+                         [(1, "Losers Round 1", "Losers Round 1", 1, "ended in a way the data doesn't show", None, None)])
+        self.assertEqual(self.runs("forfeit masters", "C"),
+                         [(1, "Lower Round 1", "Lower Round 1", 1, "ended in a way the data doesn't show", "A", None)])
+
+    def test_ended_takes_a_dq_as_a_model_may_write_it(self):
+        for word in ("disqualified", "DQ", "DQ'd", "forfeit"):
+            rows = self.call("losers_runs", ended=word)["tables"][0]["rows"]
+            self.assertEqual({(r[1], r[3]) for r in rows}, {("E", "No Shows Open"), ("E", "Forfeit Masters")}, word)
 
 
 class NoRoundsTest(unittest.TestCase):
