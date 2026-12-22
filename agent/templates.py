@@ -30,13 +30,14 @@ The rules they share:
 
 import calendar
 import json
+import math
 import re
 import sqlite3
 import threading
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
-from typing import Callable
+from typing import Callable, NamedTuple
 
 from tools import (ABOUT_ALIAS, EVENT_SCORES, IDS_IN_SQL, MODE_WORDS, REGIONS, SQL_SECONDS, TOKEN_BUDGET, cell, connect,
                    quoted, tokens)
@@ -1502,7 +1503,7 @@ def runs_of(path, ran):
                     runs += event_runs(current, *events[current], sets, sides)
                 current, sets, sides = row[0], {}, {}
             if current in events:
-                sets[row[1]] = row[2:11]
+                sets[row[1]] = BracketSet._make(row[2:11])
                 sides.setdefault((row[1], row[11]), set()).add(row[12])
         if current in events:
             runs += event_runs(current, *events[current], sets, sides)
@@ -1512,52 +1513,94 @@ def runs_of(path, ran):
     return runs
 
 
+class BracketSet(NamedTuple):
+    """A set as all_runs reads it, with its place in its bracket."""
+    group: str
+    bracket: str  # its side there: winners, losers or grand
+    number: int | None
+    name: str | None
+    start: int | None
+    winner: int
+    score1: int | None
+    score2: int | None
+    scored: int
+
+
+def by_id(group):
+    """A bracket's ID as a sort key that puts numbers in order."""
+    return len(str(group)), str(group)
+
+
+def in_order(path, first, decider):
+    """A side's sets at one event [(set, side, match_id)] in the order it played them: bracket by bracket, and in each
+    the winners' side, the losers' and the grand final, by round.
+    - The bracket with the event's grand final (decider) comes last. On the live build it started last at every event
+      with several brackets that all have a start time (466 events).
+    - The others go by the side's own first start there. A bracket's first start (first) isn't enough: when pools run in
+      waves, the next phase starts before the last wave does, and 452 sides seemed to play on after a loss that put
+      them out.
+    - Where the side has no start time, a losers' set lost there makes the bracket its last. Otherwise it goes by the
+      bracket's first start, or first of all when that's unknown too, as early pools are."""
+    own, out = {}, set()
+    for s, side, _ in path:
+        if s.start:
+            own[s.group] = min(own.get(s.group, s.start), s.start)
+        if s.bracket == "losers" and s.winner != side:
+            out.add(s.group)
+
+    def place(entry):
+        s, _, match_id = entry
+        when = own.get(s.group) or (math.inf if s.group in out else first[s.group])
+        # by name after the round: a start.gg grand final and its reset are in one round, and may have no start time
+        return (s.group == decider, when, by_id(s.group), SIDE_ORDER[s.bracket], s.number or 0, s.name or "", s.start or 0,
+                match_id)
+    return sorted(path, key=place)
+
+
 def event_runs(event_id, date, mode, sets, sides):
-    """One event's runs: each side's sets in the order it played them (its brackets by their first start, then winners,
-    losers and the grand final, by round), and its losers' sets won in a row, each closed by the set after it."""
-    first = {}  # each bracket's first start, which orders the event's brackets (pools, then a top 8)
-    for group, _, _, _, start, *_ in sets.values():
-        if start:
-            first[group] = min(first.get(group, start), start)
+    """One event's runs: each side's sets in the order it played them (in_order), and its losers' sets won in a row,
+    each closed by the set after it."""
+    starts = {}
+    for s in sets.values():
+        starts.setdefault(s.group, []).append(s.start)
+    first = {group: min(filter(None, times), default=0) for group, times in starts.items()}
+    finals = {s.group for s in sets.values() if s.bracket == "grand"}
+    decider = max(finals, key=lambda group: (first[group], by_id(group)), default="")
     paths = {}
-    for match_id, (group, bracket, number, _, start, *_) in sets.items():
-        order = (first.get(group, float("inf")), len(str(group)), str(group), SIDE_ORDER.get(bracket, 3), number or 0,
-                 start or 0, match_id)
+    for match_id, s in sets.items():
         for side in (1, 2):
             if (match_id, side) in sides:
-                paths.setdefault(tuple(sorted(sides[(match_id, side)])), []).append((order, match_id, side))
+                paths.setdefault(tuple(sorted(sides[(match_id, side)])), []).append((s, side, match_id))
 
-    def won(match_id, side):
-        return sets[match_id][5] == side
-
-    def score(match_id, side):
-        s1, s2, scored = sets[match_id][6:9]
-        if not scored:
-            return "won" if won(match_id, side) else "lost"
-        return f"{s1}-{s2}" if side == 1 else f"{s2}-{s1}"
+    def score(s, side):
+        if not s.scored:
+            return "won" if s.winner == side else "lost"
+        return f"{s.score1}-{s.score2}" if side == 1 else f"{s.score2}-{s.score1}"
 
     runs = []
     for team, path in paths.items():
-        path.sort()
+        if not any(s.bracket == "losers" and s.winner == side for s, side, _ in path):
+            continue  # no run
+        path = in_order(path, first, decider)
         streak = []
-        for i, (_, match_id, side) in enumerate(path + [(None, None, None)]):
-            bracket = sets[match_id][1] if match_id else None
-            if bracket == "losers" and won(match_id, side):
-                streak.append(match_id)
+        for i, (s, side, match_id) in enumerate(path + [(None, None, None)]):
+            bracket = s.bracket if s else None
+            if bracket == "losers" and s.winner == side:
+                streak.append(s)
                 continue
             if streak:  # the set after a run, or none, says how it ended
-                against = tuple(sorted(sides.get((match_id, 3 - side), ()))) if match_id else None
-                grand = [(m, sd) for _, m, sd in path[i:] if sets[m][1] == "grand"]
+                against = tuple(sorted(sides.get((match_id, 3 - side), ()))) if s else None
+                grand = [(g, sd) for g, sd, _ in path[i:] if g.bracket == "grand"]
                 if bracket == "losers":
                     how = "lost_in_losers"
                 elif bracket == "grand":
-                    how = ("lost_final" if not won(*grand[0]) else
-                           "won" if len(grand) == 1 or won(*grand[1]) else "lost_reset")
+                    took = [g.winner == sd for g, sd in grand]
+                    how = "lost_final" if not took[0] else "won" if took[-1] else "lost_reset"
                 else:
                     how, against = "went_on", None
-                runs.append(LosersRun(team, event_id, date, mode, len(streak), sets[streak[0]][3], sets[streak[-1]][3],
-                                      len({sets[m][0] for m in streak}), how, against,
-                                      ", ".join(score(m, sd) for m, sd in grand) if bracket == "grand" else None))
+                runs.append(LosersRun(team, event_id, date, mode, len(streak), streak[0].name, streak[-1].name,
+                                      len({x.group for x in streak}), how, against,
+                                      ", ".join(score(g, sd) for g, sd in grand) if bracket == "grand" else None))
                 streak = []
             if bracket == "grand":
                 break  # a grand final ends the side's bracket

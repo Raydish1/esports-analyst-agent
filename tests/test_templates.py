@@ -382,6 +382,24 @@ class PlayerSetsTest(Fixture):
         self.assertIn("result is 'won' or 'lost'", self.call("player_sets", player_id=A, result="draws")["error"])
 
 
+def add_brackets(path, events, brackets):
+    """Adds official events [(ID, name, start, is_twos)] and their sets [(ID, event, side 1, side 2, score 1, score 2,
+    start, group, side, round, round name)] to a test database. As the platforms give them: a score of -1 is a DQ, and
+    a 0-0 forfeit names no winner."""
+    db = sqlite3.connect(path)
+    db.executemany("INSERT INTO events (event_id, host, tournament_name, year, start_time, is_official, is_twos,"
+                   " is_online, status, fetched_at) VALUES (?, 'SGG', ?, 2021, ?, 1, ?, 0, NULL, 't')", events)
+    db.executemany("INSERT INTO matches (match_id, event_id, side1_score, side2_score, reported_winner_side, start_time,"
+                   " bracket_group, bracket_side, round_number, round_name, source, fetched_at)"
+                   " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'startgg', 't')",
+                   [(m, e, s1, s2, 1 if s1 > s2 else 2 if s2 > s1 else None, t, g, side, n, name)
+                    for m, e, _, _, s1, s2, t, g, side, n, name in brackets])
+    db.executemany("INSERT INTO match_players VALUES (?, ?, ?)", [(m[0], side, pid) for m in brackets
+                                                                  for side, pids in ((1, m[2]), (2, m[3])) for pid in pids])
+    db.commit()
+    db.close()
+
+
 class LosersRunsTest(Fixture):
     """Three bracketed events. Bracket Open (1v1): E loses its first set in the pool, wins 2 losers' sets there and 2
     more in the top bracket, wins the grand final 3-1 and loses the reset 2-3. Bracket Duos (2v2): C and D win the
@@ -402,25 +420,14 @@ class LosersRunsTest(Fixture):
         ("bx2-g1", "bx2", [A, B], [C, D], 3, 2, 3003, "q1", "grand", 1, "Grand Final"),
         ("bx3-wf", "bx3", [C], [F], 3, 0, 4001, "r1", "winners", 1, "Winners Final"),
         ("bx3-lf", "bx3", [F], [D], 3, 1, 4002, "r1", "losers", 1, "Losers Final"),
-        ("bx3-g1", "bx3", [F], [C], 3, 2, 4003, "r1", "grand", 1, "Grand Final"),
-        ("bx3-g2", "bx3", [F], [C], 3, 0, 4004, "r1", "grand", 1, "Finals")]  # a reset in the same round, as on CM
+        ("bx3-g1", "bx3", [F], [C], 3, 2, 4003, "r1", "grand", 1, "Finals"),
+        ("bx3-g2", "bx3", [F], [C], 3, 0, 4004, "r1", "grand", 2, "Finals")]  # a final and its reset, as on CM
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        db = sqlite3.connect(cls.path)
-        db.executemany("INSERT INTO events (event_id, host, tournament_name, year, start_time, is_official, is_twos,"
-                       " is_online, status, fetched_at) VALUES (?, 'SGG', ?, 2021, ?, 1, ?, 0, NULL, 't')",
-                       [("bx", "Bracket Open", 1000, 0), ("bx2", "Bracket Duos", 3000, 1), ("bx3", "Bracket Cup", 4000, 0)])
-        db.executemany("INSERT INTO matches (match_id, event_id, side1_score, side2_score, reported_winner_side, start_time,"
-                       " bracket_group, bracket_side, round_number, round_name, source, fetched_at)"
-                       " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'startgg', 't')",
-                       [(m, e, s1, s2, 1 if s1 > s2 else 2, t, g, side, n, name)
-                        for m, e, _, _, s1, s2, t, g, side, n, name in cls.BRACKETS])
-        db.executemany("INSERT INTO match_players VALUES (?, ?, ?)", [(m[0], side, pid) for m in cls.BRACKETS
-                                                                      for side, pids in ((1, m[2]), (2, m[3])) for pid in pids])
-        db.commit()
-        db.close()
+        add_brackets(cls.path, [("bx", "Bracket Open", 1000, 0), ("bx2", "Bracket Duos", 3000, 1),
+                                ("bx3", "Bracket Cup", 4000, 0)], cls.BRACKETS)
         cls.tools = react.Tools(cls.path)  # the new events' names
 
     def runs(self, **arguments):
@@ -462,6 +469,57 @@ class LosersRunsTest(Fixture):
         self.assertIn("round is in v_bracket_sets, by match_id", system)
         self.assertNotIn("No round names are", system)
         self.assertIn("losers_runs", self.tools.names)
+
+
+class LosersRunEndingsTest(Fixture):
+    """Events shaped like those on the live build whose runs came out wrong (2026-12-21)."""
+
+    EVENTS = [("pl", "Pools Open", 5000, 0), ("wv", "Waves Open", 6000, 0)]
+    BRACKETS = [
+        # Pools Open, as Combo Breaker 2017: the pool has no start times and a higher ID than the top bracket. E wins two
+        # losers' sets in the pool and one in the top bracket, then loses there.
+        ("pl-l1", "pl", [E], [F], 2, 0, None, "902", "losers", 1, "Losers Round 1"),
+        ("pl-l2", "pl", [E], [D], 2, 1, None, "902", "losers", 2, "Losers Final"),
+        ("pl-l3", "pl", [E], [C], 3, 1, 5101, "901", "losers", 1, "Losers Round 1"),
+        ("pl-l4", "pl", [B], [E], 3, 0, 5102, "901", "losers", 2, "Losers Final"),
+        # its final has a start time and its reset has none, as at two events; B wins the first set and loses the reset
+        ("pl-g1", "pl", [B], [A], 3, 2, 5103, "901", "grand", 3, "Grand Final"),
+        ("pl-g2", "pl", [B], [A], 1, 3, None, "901", "grand", 3, "Grand Final Reset"),
+        # Waves Open, as the North America Mammoth Cup 2020: the next phase (803) starts before the pools' second wave
+        # (802). E and F each lose there, F in a set with no start time.
+        ("wv-w1", "wv", [A], [B], 2, 0, 6100, "803", "winners", 1, "Winners Round 1"),
+        ("wv-l1", "wv", [F], [C], 2, 0, 6110, "801", "losers", 1, "Losers Final"),
+        ("wv-l2", "wv", [E], [C], 2, 0, 6210, "802", "losers", 1, "Losers Round 1"),
+        ("wv-l3", "wv", [E], [D], 2, 1, 6220, "802", "losers", 2, "Losers Final"),
+        ("wv-l4", "wv", [B], [E], 2, 0, 6230, "803", "losers", 1, "Losers Round 1"),
+        ("wv-l5", "wv", [B], [F], 2, 1, None, "803", "losers", 2, "Losers Round 2")]
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        add_brackets(cls.path, cls.EVENTS, cls.BRACKETS)
+        cls.tools = react.Tools(cls.path)
+
+    def runs(self, event):
+        """{players: (losers' wins, first round, last round, brackets, how it ended, against, the final's scores)}"""
+        out = self.call("losers_runs", event=event, top=9)
+        return {r[1]: tuple(r[6:]) for r in out["tables"][0]["rows"]}
+
+    def test_a_pool_with_no_start_times_comes_before_the_bracket_with_the_grand_final(self):
+        self.assertEqual(self.runs("pools open")["E"],
+                         (3, "Losers Round 1", "Losers Round 1", 2, "lost in the losers' bracket", "B", None))
+
+    def test_a_sides_brackets_go_by_its_own_sets_when_the_next_phase_starts_before_its_pool(self):
+        self.assertEqual(self.runs("waves open")["E"],
+                         (2, "Losers Round 1", "Losers Final", 1, "lost in the losers' bracket", "B", None))
+
+    def test_a_loss_with_no_start_time_in_a_later_bracket_ends_the_run(self):
+        self.assertEqual(self.runs("waves open")["F"],
+                         (1, "Losers Final", "Losers Final", 1, "lost in the losers' bracket", "B", None))
+
+    def test_a_reset_with_no_start_time_comes_after_its_final(self):
+        self.assertEqual(self.runs("pools open")["B"],
+                         (1, "Losers Final", "Losers Final", 1, "lost the grand final reset", "A", "3-2, 1-3"))
 
 
 class NoRoundsTest(unittest.TestCase):
