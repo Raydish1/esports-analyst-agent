@@ -1301,6 +1301,7 @@ class Run:
     games_won: int | None
     games_lost: int | None
     unscored_sets: int
+    competition_key: str | None = None  # one per win: a 2v2 win's partners share it
 
 
 def win_runs(query, where):
@@ -1325,32 +1326,54 @@ def win_runs(query, where):
     for player, key, tournament, event, date, mode in wins:
         n, dropped, won, lost, unscored, scored = sums.get((player, key), [0, 0, 0, 0, 0, 0])
         runs.append(Run(player, tournament, event, date, mode, n, dropped, won if scored else None,
-                        lost if scored else None, unscored))
+                        lost if scored else None, unscored, key))
     return runs
 
 
-def ranked_runs(runs, names):
-    """[(rank, run)] by the decided dominance rule: a run with any unscored set after every fully scored one, a win
-    without counted sets last; then the fewest games lost, the fewest sets dropped, the most games won. Ties share a
-    rank, as RANK() gives it, in date order, then by name."""
+WIN_ORDERS = {"dominance": "dominance", "dominant": "dominance", "sets": "sets", "longest": "sets", "length": "sets",
+              "sets_played": "sets", "most_sets": "sets"}  # dominant_wins' by, as a model may write it
+
+
+def ranked_runs(runs, names, by="dominance"):
+    """[(rank, run, player_ids)], each win once with its winners together: a 2v2 win's partners have the same run, one
+    per partner in v_win_runs, so a team is one row and counts once. by="dominance": the decided rule, a run with any
+    unscored set after every fully scored one, a win without counted sets last; then the fewest games lost, the fewest
+    sets dropped, the most games won. by="sets": the most sets played, the longest runs. Ties share a rank, as RANK()
+    gives it, in date order, then by name."""
+    wins = {}
+    for r in runs:
+        wins.setdefault(r.competition_key or (r.tournament_name, r.event_name, r.start_date, r.mode), (r, []))[1].append(
+            r.player_id)
+
     def key(r):
+        if by == "sets":
+            return (-r.sets_played,)
         return (r.sets_played == 0, r.unscored_sets > 0, r.games_lost or 0, r.sets_dropped, -(r.games_won or 0))
-    ordered = sorted(runs, key=lambda r: (key(r), r.start_date, names.get(r.player_id) or ""))
+
+    def name(p):
+        return (names.get(p) or "").casefold()
+    ordered = sorted(((r, sorted(ids, key=name)) for r, ids in wins.values()),
+                     key=lambda e: (key(e[0]), e[0].start_date, name(e[1][0])))
     out, rank = [], 0
-    for i, r in enumerate(ordered):
-        if not i or key(r) != key(ordered[i - 1]):
+    for i, (r, ids) in enumerate(ordered):
+        if not i or key(r) != key(ordered[i - 1][0]):
             rank = i + 1
-        out.append((rank, r))
+        out.append((rank, r, ids))
     return out
 
 
 def dominant_wins(query, tools, top=5, mode=None, player_id=None, flawless=False, year=None, since=None, until=None,
-                  event=None, region=None):
+                  event=None, region=None, by="dominance"):
     """Official wins ranked by the decided dominance rule (v_win_runs): the fewest games lost across the run, then the
     fewest sets dropped, then the most games won; a run with any unscored set after every fully scored one; crew
-    battles left out. flawless keeps the runs without a dropped game. Live, "who won an event without dropping a
-    game" was looked up as an event's name (the 2026-11-21 audit, a35)."""
+    battles left out. by="sets" ranks them by the most sets played instead, the longest runs to a win, every phase and
+    both brackets counted. flawless keeps the runs without a dropped game. Live, "who won an event without dropping a
+    game" was looked up as an event's name (the 2026-11-21 audit, a35), and "tell me the top 5 longest tournament runs
+    to the win" was answered with losers_runs, which counts the losers' bracket sets alone (2026-12-21)."""
     top = whole(top, "top")
+    order = WIN_ORDERS.get(re.sub(r"[^a-z]+", "_", str(by).strip().casefold()).strip("_"))
+    if order is None:
+        raise Refused(f"by is 'dominance' or 'sets' (the longest runs, the most sets played), not {by!r}")
     mode = None if mode is None else one_mode(mode)
     flawless = flawless is True or str(flawless).strip().casefold() in ("true", "yes", "1")
     narrow = narrowing(tools, year, since, until, event, region)
@@ -1364,20 +1387,29 @@ def dominant_wins(query, tools, top=5, mode=None, player_id=None, flawless=False
         runs = [r for r in runs if r.games_lost == 0 and not r.unscored_sets]
     names = dict(query.rows("SELECT player_id, name FROM players WHERE player_id IN"
                             f" ({', '.join(sorted({str(r.player_id) for r in runs})) or 'NULL'})"))
-    ranked = ranked_runs(runs, names)
-    rows = ranked if flawless else [(rank, run) for rank, run in ranked if rank <= top]
-    listed = [[rank, names.get(r.player_id), r.player_id, set_event(r.tournament_name, r.event_name), r.start_date,
-               r.mode, r.sets_played, r.sets_dropped, r.games_won, r.games_lost, r.unscored_sets] for rank, r in rows]
+    ranked = ranked_runs(runs, names, order)
+    rows = ranked if flawless else [(rank, run, ids) for rank, run, ids in ranked if rank <= top]
+    listed = [[rank, " / ".join(str(names.get(p)) for p in ids), ids if len(ids) > 1 else ids[0],
+               set_event(r.tournament_name, r.event_name), r.start_date, r.mode, r.sets_played, r.sets_dropped,
+               r.games_won, r.games_lost, r.unscored_sets] for rank, r, ids in rows]
     notes = ((narrow.found.notes + status_notes(query, narrow.found.events)) if narrow.found else []) + narrow.notes
     if given != player:
         notes.append(merged(given, player, name))
-    notes.append("Dominance is the decided rule: the fewest games lost across the run, then the fewest sets dropped,"
-                 " then the most games won; a run with any set of no recorded score ranks after every fully scored"
-                 " one, and crew battles are left out." + (f" flawless keeps the {len(listed)} wins without a dropped"
-                                                           " game." if flawless else ""))
-    if not flawless:  # a run with unscored sets that would rank near the top on its scored games alone, in one line
-        bar = max((r.games_lost for _, r in rows if not r.unscored_sets and r.games_lost is not None), default=0)
-        buried = [r for _, r in ranked if r.unscored_sets and r.games_lost is not None and r.games_lost <= bar][:3]
+    flawless_note = f" flawless keeps the {len(listed)} wins without a dropped game." if flawless else ""
+    if order == "sets":
+        notes.append("The longest runs to a win: the most sets the winner played at the event, every phase and both"
+                     " brackets counted; DQs and forfeits aren't sets, and crew battles are left out. A 2v2 team is one"
+                     " row." + flawless_note)
+    else:
+        notes.append("Dominance is the decided rule: the fewest games lost across the run, then the fewest sets"
+                     " dropped, then the most games won; a run with any set of no recorded score ranks after every fully"
+                     " scored one, and crew battles are left out." + flawless_note)
+    if len({row[0] for row in listed}) < len(listed):
+        notes.append("Wins on the same rank are tied: give them the same place.")
+    # a run with unscored sets that would rank near the top on its scored games alone, in one line
+    if not flawless and order == "dominance":
+        bar = max((r.games_lost for _, r, _ in rows if not r.unscored_sets and r.games_lost is not None), default=0)
+        buried = [r for _, r, _ in ranked if r.unscored_sets and r.games_lost is not None and r.games_lost <= bar][:3]
         if buried:
             notes.append("Ranked after them, as their runs have sets with no recorded score, though their scored games"
                          " would rank near the top: " + "; ".join(
@@ -1385,8 +1417,9 @@ def dominant_wins(query, tools, top=5, mode=None, player_id=None, flawless=False
                          + ". Say so in one line.")
     if not listed:
         notes.append("No official win here fits." if flawless or player or narrow else "No official wins here.")
-    title = (f"{name}'s wins" if player else "official wins") + (", without a dropped game" if flawless else
-                                                                ", the most dominant first")
+    title = (f"{name}'s wins" if player else "official wins") + (
+        ", without a dropped game" if flawless else ", the longest runs first" if order == "sets" else
+        ", the most dominant first")
     columns = ["rank", "player", "player_id", "event", "date", "mode", "sets_played", "sets_dropped", "games_won",
                "games_lost", "unscored_sets"]
     return observation("dominant_wins", ", ".join([SCOPE, mode or "1v1 and 2v2", *narrow.said]), notes,
@@ -1785,13 +1818,17 @@ TEMPLATES = {t.name: t for t in (
         "dominant_wins",
         "Official wins ranked by dominance, the decided rule: the fewest games lost across the run, then the fewest sets"
         " dropped, then the most games won; a run with any unscored set after every fully scored one; crew battles left"
-        " out. flawless=true keeps every win without a dropped game. With player_id, that player's wins. Use it for the"
-        " most dominant win (overall, a player's, or at an event or series such as 'worlds'), or who won without"
-        " dropping a game, narrowed to a mode, a year, a time window or a region when the question is.",
+        " out. by=\"sets\" ranks the longest runs to a win instead: the most sets the winner played, every phase and"
+        " both brackets counted. flawless=true keeps every win without a dropped game. With player_id, that player's"
+        " wins. A 2v2 team is one row. Use it for the most dominant win (overall, a player's, or at an event or series"
+        " such as 'worlds'), who won without dropping a game, or the longest run to a win, narrowed to a mode, a year,"
+        " a time window or a region when the question is.",
         {"top": {"type": "integer", "description": "how many ranks to return: 5 (the default)"},
          "mode": {"type": "string", "enum": ["1v1", "2v2"], "description": "one mode only; leave out for both"},
          "player_id": {"type": "integer", "description": "one player's wins: their player_id, from resolve_player"},
          "flawless": {"type": "boolean", "description": "true for every win without a dropped game"},
+         "by": {"type": "string", "enum": ["dominance", "sets"], "description": "dominance (the default), or sets: the"
+                " longest runs to a win, the most sets played, every phase and both brackets counted"},
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
@@ -1804,8 +1841,9 @@ TEMPLATES = {t.name: t for t in (
         " event, every phase included, the longest first and every tie included, with the round each run began and"
         " ended in, how it ended (won the event, lost the grand final reset, lost the grand final, lost in the losers'"
         " bracket, or went on to a later phase), against whom, and the grand final's scores. ended keeps the runs that"
-        " ended one way; with player_id, that player's runs. Use it for the longest losers' runs, a player's runs, or"
-        " who came through the losers' bracket to win, or forced a reset and lost it, narrowed to a mode, a year, a"
+        " ended one way; with player_id, that player's runs. It counts the losers' side alone: a whole run to a win,"
+        " every set counted, is dominant_wins with by=\"sets\". Use it for the longest losers' runs, a player's runs,"
+        " or who came through the losers' bracket to win, or forced a reset and lost it, narrowed to a mode, a year, a"
         " time window, a region or an event when the question is.",
         {"top": {"type": "integer", "description": "how many ranks to return: 5 (the default)"},
          "mode": {"type": "string", "enum": ["1v1", "2v2"], "description": "one mode only; leave out for both"},

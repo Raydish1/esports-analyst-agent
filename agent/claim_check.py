@@ -33,6 +33,7 @@ Each found claim is a number_check.Claim, so number_check.without can leave it o
 import re
 
 from number_check import Claim, units
+from templates import TEMPLATES
 
 FLAGS = re.I
 REFERRALS = [re.compile(p, FLAGS) for p in [
@@ -85,8 +86,7 @@ DRAFT_LABEL = re.compile(r"^[ \t>#*_]*(?:corrected|revised|updated|final|amended
                          r"[ \t]*\n?", re.I | re.M)
 DRAFT_TALK = re.compile(r"\b(?:the|my|this)\s+(?:previous|earlier|initial|original|first|prior)\s+(?:answer|response|reply|"
                         r"draft)\b|\bI\s+(?:previously|earlier|initially)\s+(?:stated|said|wrote|listed|gave)\b", re.I)
-TOOL_NAMES = ("resolve_player", "resolve_event", "run_sql", "event_results", "player_results", "team_results",
-              "head_to_head", "rank_players", "rank_pairs", "power_rankings", "upsets", "player_sets", "dominant_wins")
+TOOL_NAMES = ("resolve_player", "resolve_event", "run_sql", *TEMPLATES)  # from the registry, so a new template is in
 # A tool's name: bare when it has an underscore, which no word of an answer does; a plain word ('upsets') only in
 # backticks or as a call, as "the biggest upsets" is no tool talk
 NAMED_TOOL = (r"(?:`(?:" + "|".join(TOOL_NAMES) + r")(?:\s*\([^)\n]*\))?`|\b(?:"

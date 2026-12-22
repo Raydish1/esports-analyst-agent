@@ -2,6 +2,42 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-21: superlatives aren't follow-ups, and the longest runs to a win
+
+**What it asked.** In the user's live conversation, "tell me the top 5 longest tournament runs to the win" came after
+a question about losers' bracket runs. The follow-up rule read "the top 5 longest tournament" as pointing back
+(`settling.REFERS`: "the", up to three words, then "tournament"), so the model read the message as continuing that
+question. It called `losers_runs` and gave each winner's losers' sets alone: blews's 11 of a 16-set run. Earlier in
+the day, "who had the longest tournament run, eventually getting into grand finals?" was tied to the players of the
+question before it in the same way, and answered about Raydish's 15 sets though its first query had found blews's 16.
+
+**Setup.** One commit, with tests (769 unit tests pass):
+- `settling.points_back`: a "the ... record, event or tournament" phrase whose words in between rank or compare (a
+  superlative such as "longest", or "top", "most", "best", "first", "last") asks something new. "one" still points
+  back ("the last one").
+- `dominant_wins(by="sets")`: the longest runs to a win, by every set the winner played, every phase and both
+  brackets. In either ordering a 2v2 win's partners are one row, so a team counts once in a top 5. The prompt's
+  "Choosing a tool" names it, and `losers_runs`' description says it counts the losers' side alone. This line is in
+  the prompt on eval-v1 too, with `dominant_wins`' new argument.
+- `claim_check.TOOL_NAMES` comes from the template registry: `team_head_to_head` and `losers_runs` were missing.
+- `test_public_mode_limits_each_visitor` asks each question in its own conversation. It sent three to one
+  conversation at once, so when the first was still being answered the second was turned away and refunded, and the
+  third passed: it failed in three of four full runs that day.
+
+**Results.**
+- Replayed on the 244 distinct messages recorded (the evaluation runs and the live site): the rule changes for 14,
+  each a new question with a superlative ("Who has won the most official tournaments?", "who has the best 1v1 record
+  against boomie?", "what was the biggest official brawlhalla tournament ever?", the user's four). None points back,
+  and those naming a player were taken as asked before too.
+- On the live build, `dominant_wins(top=5, by="sets")` gives ten runs in 4.9 s: blews, acno? and simpLe tied 1st at
+  16 sets, and seven tied 4th at 15, as counted by hand that day.
+- The user's two turns through the agent on Gemini, without retrieval: the second, now taken as asked, calls
+  `dominant_wins(top=5, by="sets")` and lists the ten runs with their shared ranks. Turn 6's phrasing after a
+  question about Raydish is taken as asked and answered with experiencedoa's 13 straight losers' wins at NA Summer
+  2023, whose 17 sets are the most of any finalist, and blews's 11 among winners.
+
+Not measured: the evaluation set, whose prompt now has the new line.
+
 ## 2026-12-21: the freeze lifted, and bracket rounds for the agent
 
 **What it asked.** The capstone is submitted, and Cortex continues as a personal, public project that improves from

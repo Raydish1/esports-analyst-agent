@@ -6,7 +6,8 @@ question; the settled text is what the model reads and the history keeps.
   player (react.Conversation.call). Live, "the first one" was taken as a question of its own: retrieval found a worked
   example about Addymestic in its three words, and the model answered that.
 - A follow-up becomes a question that stands on its own, by hand-written rules (by_cues): a message that names no
-  player and refers back ("the 2v2 record", "what about", "i meant", "and ...", "they"), or a fragment ("in 2v2?"),
+  player and refers back ("the 2v2 record", "what about", "i meant", "and ...", "they"; not "the longest tournament
+  run", which asks something new), or a fragment ("in 2v2?"),
   gets a note with what it continues: the previous question, and the players and events it was about. 'he' or 'she'
   gets the player when there was one. Live, "tell me about the 2v2 record" retrieved worked examples of other
   readings, and the model asked which players it meant. A one-call model rewrite was measured against the cues on the
@@ -35,6 +36,11 @@ CHOOSING = FUNCTION | {"option", "number", "pick", "choose", "chose", "player", 
 OPENERS = ("and", "what about", "how about", "i meant", "i mean", "but", "also", "now", "same", "only", "just")
 REFERS = re.compile(r"\b(?:the|that|this|these|those)\s+(?:[\w'’-]+\s+){0,3}?(?:one|ones|record|records|event|events"
                     r"|tournament|tournaments)\b", re.I)  # "the 2v2 record", "the north america one"
+# Words that make such a phrase say what's asked, not point back at something said (points_back): live, "who had the
+# longest tournament run, eventually getting into grand finals?" and "tell me the top 5 longest tournament runs to the
+# win" were each taken to continue the question before them, and answered about its players or its reading (2026-12-21)
+DESCRIBING = {"best", "worst", "most", "least", "first", "last", "top", "number", "total"}
+NOT_SUPERLATIVES = {"midwest", "contest", "interest"}  # words ending in -est that rank nothing
 STARTS = {"in", "at", "for", "with", "against", "vs", "versus", "from", "since", "during", "before", "after",
           "without", "on", "by"}  # a fragment's first word: "in 2v2?", "at bcx 2022"
 FRAGMENT = 4  # words at most
@@ -209,7 +215,7 @@ def by_cues(message, context, resolver, event_words=frozenset()):
     said = " ".join(words)
     fragment = len(words) <= FRAGMENT and words[0] in STARTS
     opens = any(said == o or said.startswith(o + " ") for o in OPENERS)
-    refers = opens or bool(REFERS.search(message)) or bool(MANY & set(words))
+    refers = opens or points_back(message) or bool(MANY & set(words))
     if fragment or (refers and not found):
         return continuing(message, context)
     if opens and names:  # live, "what about cody travis and phazon?" after a ranking got their 1v1 record (finding 8)
@@ -220,6 +226,19 @@ def by_cues(message, context, resolver, event_words=frozenset()):
         return Settled(f"{message} [{he}: {name} (player_id {pid}), from the previous question.]", message,
                        "a pronoun (cues)", players=list(context.players))
     return as_asked(message)
+
+
+def points_back(message):
+    """Whether the message points back at something said before ("the 2v2 record", "that event", "the north america
+    one"): a REFERS phrase, unless a superlative or a ranking word describes its record, event or tournament ("the
+    longest tournament run", "the most tournaments"), which asks something new. "one" always points back ("the last
+    one")."""
+    for found in REFERS.finditer(message):
+        words = [w.lower() for w in WORD.findall(found.group(0))]
+        if words[-1] in ("one", "ones") or not any(
+                w in DESCRIBING or (len(w) > 4 and w.endswith("est") and w not in NOT_SUPERLATIVES) for w in words[1:-1]):
+            return True
+    return False
 
 
 def continuing(message, context, names=None):

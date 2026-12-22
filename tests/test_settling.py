@@ -79,6 +79,14 @@ class CuesTest(Fixture):
         for message in ["in 2v2?", "and in 2023", "what about at bcx 2022", "i meant the 2v2 record", "how did they do"]:
             self.assertEqual(self.settle(message).how, "a follow-up (cues)", message)
 
+    def test_a_superlative_says_what_is_asked_and_doesnt_point_back(self):  # live, 2026-12-21
+        for message in ["who had the longest tournament run, eventually getting into grand finals?",
+                        "tell me the top 5 longest tournament runs to the win", "who has the most tournaments won",
+                        "what was the biggest event of 2024"]:
+            self.assertEqual(self.settle(message).how, "as asked", message)
+        for message in ["tell me about the 2v2 record", "who won the last one", "and that event"]:
+            self.assertEqual(self.settle(message).how, "a follow-up (cues)", message)
+
     def test_a_message_that_opens_as_a_follow_up_and_names_players_continues_with_them(self):
         ranking = Context("top 5 2v2 players in brawlhalla history")  # live, then "what about cody travis and phazon?"
         settled = self.settle("what about cody travis and raydish?", ranking)

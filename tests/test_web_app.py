@@ -61,11 +61,12 @@ class AppTest(Fixture):
         with patch.object(main.Limiter.__init__, "__defaults__", (2, 3600, None)):  # 2 questions an hour
             client = TestClient(main.create_app(source, self.tools, examples=[], static=Path(self.tmp.name) / "none",
                                                 public=True))
-            conversation = client.post("/api/conversations").json()["conversation_id"]
-            codes = [client.post(f"/api/conversations/{conversation}/questions", json={"question": f"q{i}"},
-                                 headers={"CF-Connecting-IP": "1.2.3.4"}).status_code for i in range(3)]
-            other = client.post(f"/api/conversations/{conversation}/questions", json={"question": "q"},
-                                headers={"CF-Connecting-IP": "5.6.7.8"}).status_code
+            def ask(ip):  # a conversation each: one still answering the last question turns the next away, refunded
+                conversation = client.post("/api/conversations").json()["conversation_id"]
+                return client.post(f"/api/conversations/{conversation}/questions", json={"question": "q"},
+                                   headers={"CF-Connecting-IP": ip}).status_code
+            codes = [ask("1.2.3.4") for _ in range(3)]
+            other = ask("5.6.7.8")
         self.assertEqual(codes[2], 429)
         self.assertNotEqual(other, 429)
 

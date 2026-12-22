@@ -39,7 +39,8 @@ How to use the tools:
 - Look players up with resolve_player and events with resolve_event first; every other tool takes the player_id it
   returns, never a name. If resolve_player isn't confident, ask the user which player they mean.
 - Prefer a template (player_results, head_to_head, team_results, team_head_to_head, event_results, rank_players,
-  rank_pairs, player_sets, dominant_wins, upsets, power_rankings) to run_sql: each applies the data's counting rules.
+  rank_pairs, player_sets, dominant_wins, upsets, power_rankings, losers_runs) to run_sql: each applies the data's
+  counting rules.
   run_sql runs one read-only SELECT on the views, whose definitions document their rules.
 - Answer only from what the tools return; never count or rank rows by reading them, and say what was counted.
 

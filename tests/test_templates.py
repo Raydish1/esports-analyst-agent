@@ -511,15 +511,32 @@ class DominantWinsTest(Fixture):
         self.assertTrue(all(r[9] == 0 and r[10] == 0 for t in flawless["tables"] for r in t.get("rows", [])))
         self.assertIn("without a dropped game", " ".join(flawless["notes"]))
 
-    def test_the_runs_are_v_win_runs_ranked_by_the_rule(self):  # counted in two queries: the view took over 30 s
+    def test_the_runs_are_v_win_runs_ranked_by_the_rule_each_win_once(self):  # in two queries: the view took over 30 s
         db = sqlite3.connect(self.path)
-        expected = db.execute(
-            "SELECT RANK() OVER (ORDER BY sets_played = 0, unscored_sets > 0, games_lost, sets_dropped, games_won DESC),"
-            " player_id, start_date, mode, sets_played, sets_dropped, games_won, games_lost, unscored_sets FROM v_win_runs"
-            " WHERE is_crew_battle = 0").fetchall()
+        expected = db.execute(  # a 2v2 win's partners are one row: one per competition
+            "SELECT RANK() OVER (ORDER BY MIN(sets_played) = 0, MIN(unscored_sets) > 0, MIN(games_lost), MIN(sets_dropped),"
+            " MIN(games_won) DESC), group_concat(player_id), MIN(start_date), MIN(mode), MIN(sets_played),"
+            " MIN(sets_dropped), MIN(games_won), MIN(games_lost), MIN(unscored_sets) FROM v_win_runs"
+            " WHERE is_crew_battle = 0 GROUP BY competition_key").fetchall()
         db.close()
         rows = self.rows(self.call("dominant_wins", top=99), "official wins, the most dominant first")
-        self.assertEqual(sorted([r[0], r[2], *r[4:]] for r in rows), sorted(list(e) for e in expected))
+        ids = lambda v: sorted(v if isinstance(v, list) else [v])  # noqa: E731
+        self.assertEqual(sorted([r[0], ids(r[2]), *r[4:]] for r in rows),
+                         sorted([e[0], sorted(int(i) for i in e[1].split(",")), *e[2:]] for e in expected))
+
+    def test_the_longest_runs_to_a_win_by_every_set_played_a_team_on_one_row(self):  # live, 2026-12-21
+        db = sqlite3.connect(self.path)
+        longest = sorted((s for (s,) in db.execute("SELECT MIN(sets_played) FROM v_win_runs WHERE is_crew_battle = 0"
+                                                    " GROUP BY competition_key")), reverse=True)
+        db.close()
+        out = self.call("dominant_wins", top=99, by="sets")
+        rows = self.rows(out, "official wins, the longest runs first")
+        self.assertEqual([r[6] for r in rows], longest)  # the most sets first, each win once
+        self.assertEqual([r[0] for r in rows], [1 + [x[6] for x in rows].index(r[6]) for r in rows])  # ties share a rank
+        self.assertEqual(next((r[1], r[2]) for r in rows if r[5] == "2v2"), ("A / B", [A, B]))
+        self.assertIn("every phase and both brackets counted", " ".join(out["notes"]))
+        self.assertEqual(self.call("dominant_wins", top=99, by="longest")["tables"], out["tables"])  # as a model may say it
+        self.assertIn("by is 'dominance' or 'sets'", self.call("dominant_wins", by="games")["error"])
 
 
 class PlayerResultsTest(Fixture):
