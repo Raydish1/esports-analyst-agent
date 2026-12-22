@@ -392,8 +392,9 @@ CREATE VIEW v_bracket_sets AS
 --   bracket_side     'winners', 'losers' or 'grand' (the grand final's sets).
 --   round_number     the round on its side, counting up toward that side's final; round_name as the platform names it
 --                    ('Losers Quarter-Final', 'Lower Round 3', 'Grand Final Reset').
---   grand_final      on a grand final's sets, 1 for the first set and 2 for the reset (a Challengermode final and its
---                    reset can share a name); NULL elsewhere.
+--   grand_final      on a grand final's sets, 1 for the first set and 2 for the reset; NULL elsewhere. Counted by
+--                    round, then name: a Challengermode final and its reset share a name, and start.gg's share a round
+--                    ('Grand Final', 'Grand Final Reset') and may have no start time.
 --   in_last_bracket  1 for a set in the event's last bracket, the one with its grand final.
 --   side, side_players, won, games_won, games_lost, is_scored: as v_match_results. DQs, forfeits and ties are left
 --                    out there, as neither a win nor a loss, so a run of wins passes over them.
@@ -406,9 +407,7 @@ SELECT r.player_id, r.match_id, r.event_id, r.competition_key, r.mode, r.format,
        CASE WHEN m.bracket_side = 'grand' THEN 1 + (
          SELECT COUNT(*) FROM matches g
           WHERE g.event_id = m.event_id AND g.bracket_group = m.bracket_group AND g.bracket_side = 'grand'
-            AND (g.round_number < m.round_number
-                 OR (g.round_number = m.round_number AND COALESCE(g.start_time, 0) < COALESCE(m.start_time, 0)))) END
-         AS grand_final,
+            AND (g.round_number, g.round_name, g.match_id) < (m.round_number, m.round_name, m.match_id)) END AS grand_final,
        COALESCE(m.bracket_group = (
          SELECT g.bracket_group FROM matches g WHERE g.event_id = m.event_id AND g.bracket_side = 'grand'
           ORDER BY g.start_time DESC LIMIT 1), 0) AS in_last_bracket,

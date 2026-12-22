@@ -494,6 +494,9 @@ class LosersRunEndingsTest(Fixture):
         ("wv-l3", "wv", [E], [D], 2, 1, 6220, "802", "losers", 2, "Losers Final"),
         ("wv-l4", "wv", [B], [E], 2, 0, 6230, "803", "losers", 1, "Losers Round 1"),
         ("wv-l5", "wv", [B], [F], 2, 1, None, "803", "losers", 2, "Losers Round 2"),
+        # neither its final nor its reset has a start time, as at five events
+        ("wv-g2", "wv", [B], [A], 1, 3, None, "803", "grand", 3, "Grand Final Reset"),
+        ("wv-g1", "wv", [B], [A], 3, 2, None, "803", "grand", 3, "Grand Final"),
         # Two Days Open, as CEO: Dreamland 2017 and MAX MODE 2025: each day's bracket has its own grand final, and only
         # the second day's decides the event. E loses both. The second day's only start time is on a DQ, as at CEO.
         ("td-l1", "td", [E], [D], 2, 0, 7010, "702", "losers", 1, "Losers Final"),
@@ -572,6 +575,18 @@ class LosersRunEndingsTest(Fixture):
                          [(1, "Losers Round 1", "Losers Round 1", 1, "ended in a way the data doesn't show", None, None)])
         self.assertEqual(self.runs("forfeit masters", "C"),
                          [(1, "Lower Round 1", "Lower Round 1", 1, "ended in a way the data doesn't show", "A", None)])
+
+    def view(self, column, event):
+        """{match_id: the column's value in v_bracket_sets} for an event's sets"""
+        db = sqlite3.connect(self.path)
+        rows = dict(db.execute(f"SELECT match_id, {column} FROM v_bracket_sets WHERE event_id = ?", (event,)))
+        db.close()
+        return rows
+
+    def test_the_view_numbers_a_reset_2_when_it_or_its_final_has_no_start_time(self):
+        for event in ("wv", "pl"):
+            numbers = self.view("grand_final", event)
+            self.assertEqual((numbers[f"{event}-g1"], numbers[f"{event}-g2"]), (1, 2), event)
 
     def test_ended_takes_a_dq_as_a_model_may_write_it(self):
         for word in ("disqualified", "DQ", "DQ'd", "forfeit"):
