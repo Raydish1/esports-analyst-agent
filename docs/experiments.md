@@ -39,7 +39,7 @@ The Power Rankings fit the rule players describe, that points last about a year.
 a result in that mode in the year before the snapshot, and 98% of the players active in that year are ranked. Of the
 rankings, 2,474 are of players who placed no better than 129th in it. One date can't show the full formula.
 
-**Decided.** The fixes stay, and the live site gets them with the next deploy. Still open: the two poor answers,
+**Decided.** The fixes stay. They went live on 2026-12-26 (Fly version 16). Still open: the two poor answers,
 "tournaments" said for results, and the strong models that fail slowly before the pool falls back.
 
 Not measured: the evaluation set, which takes the user's OK.

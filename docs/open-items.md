@@ -4,6 +4,17 @@ What's still open. When an item is settled, delete it here and log the result in
 
 The next step is to improve the agent from the live site's feedback.
 
+## From the live site
+
+- **Past Power Rankings** (the user, 2026-12-26). "Was diddy ever PR'd" now gets "I can't tell from this data". The
+  answer should also give the evidence for or against it from the player's own results: placements, wins over high
+  seeds, losses to players who placed well, and how recent they were, since points last about a year. It must stay
+  evidence, not a claim that they were ranked, which the claim check on past rankings sends back. Another developer may
+  also have a tool that shows ranking history: find it, and check its source and terms before using it.
+- "Was 129th enough to get a pr" takes the ranking's 129th place for a tournament's.
+- "Which player has the most sets won in a row" is answered with the longest runs to a win. No tool counts sets won in a
+  row across events.
+
 ## Left from the capstone
 
 - The final run's 130 drafted verdicts on the 45 questions (`eval/results/20261121-final-questions-judgments.toml`) were confirmed by the user (2026-11-22): 113 of 135 right stands as reviewed. Still open: verifying c14-c19.
