@@ -4,7 +4,6 @@
 // linked to and Back works. Built with textContent only (and markdown.js's render): visitors wrote these texts.
 
 import { debugPanel } from "./debug.js";
-import { jagify } from "./jag.js";
 import { render } from "./markdown.js";
 
 const $ = (id) => document.getElementById(id);

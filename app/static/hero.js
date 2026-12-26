@@ -175,9 +175,9 @@ function inPoly(x, y, poly) {
   return inside;
 }
 
-export async function startHero(canvas, caption, hero, settings = "hero/hero.json") {
-  const gl = canvas.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: true });
-  if (!gl) return;  // no WebGL: the navy stage stays empty
+// Setting up takes most of a second of the browser's time, so it waits for `shown`, when the page has settled. The art
+// downloads meanwhile.
+export async function startHero(canvas, caption, hero, shown, settings = "hero/hero.json") {
   let spec;
   try {
     spec = await (await fetch(settings)).json();
@@ -193,6 +193,9 @@ export async function startHero(canvas, caption, hero, settings = "hero/hero.jso
   const images = spec.images.filter((_, i) => loaded[i]);
   const imgs = loaded.filter(Boolean);
   if (!imgs.length) return;
+  await shown;
+  const gl = canvas.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: true });
+  if (!gl) return;  // no WebGL: the navy stage stays empty
 
   let N = CONFIG.particleCount;
   // The particle count follows the hero's area on screen, so a big window keeps the density the settings were tuned
@@ -270,14 +273,32 @@ export async function startHero(canvas, caption, hero, settings = "hero/hero.jso
     return tex;
   })();
 
+  function paintBackground(alpha) {
+    gl.useProgram(bgProg);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i);
+    gl.enableVertexAttribArray(bgLoc);
+    gl.vertexAttribPointer(bgLoc, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(bgU.uRes, canvas.width, canvas.height);
+    gl.uniform1f(bgU.uDpr, dpr);
+    gl.uniform3fv(bgU.uBgIn, theme.bgIn);
+    gl.uniform3fv(bgU.uBgOut, theme.bgOut);
+    gl.uniform1f(bgU.uFade, alpha);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    gl.viewport(0, 0, canvas.width, canvas.height);
     aspect = w / h;
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (canvas.width === pw && canvas.height === ph) return;
+    canvas.width = pw;  // this clears the canvas to black, so paint it before the browser shows it
+    canvas.height = ph;
+    gl.viewport(0, 0, pw, ph);
+    paintBackground(1);
   }
 
   // One character as particles: positions, colors, and per-particle weapon / speck / energy / rim weights.
@@ -369,7 +390,11 @@ export async function startHero(canvas, caption, hero, settings = "hero/hero.jso
   N = particles();
   makeRandoms();
   gl.enable(gl.BLEND);
-  let shapes = imgs.map((im, i) => sampleImage(im, images[i]));
+  let shapes = [];
+  for (const [i, im] of imgs.entries()) {  // each takes over 100 ms: let the page fade in between them
+    shapes.push(sampleImage(im, images[i]));
+    await new Promise((resolve) => setTimeout(resolve));
+  }
   let cloud = scatterCloud(shapes[0]);
   let current = -1, next = 0, phase = "morph", phaseStart = performance.now(), fromIdx = -1;
   let visible = true;
@@ -404,19 +429,7 @@ export async function startHero(canvas, caption, hero, settings = "hero/hero.jso
       progress = 0;
     }
 
-    // background (partial alpha: trails)
-    gl.useProgram(bgProg);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-    for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i);
-    gl.enableVertexAttribArray(bgLoc);
-    gl.vertexAttribPointer(bgLoc, 2, gl.FLOAT, false, 0, 0);
-    gl.uniform2f(bgU.uRes, canvas.width, canvas.height);
-    gl.uniform1f(bgU.uDpr, dpr);
-    gl.uniform3fv(bgU.uBgIn, theme.bgIn);
-    gl.uniform3fv(bgU.uBgOut, theme.bgOut);
-    gl.uniform1f(bgU.uFade, 1 - Math.min(CONFIG.trails, 0.97));
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    paintBackground(1 - Math.min(CONFIG.trails, 0.97));  // partial alpha: trails
 
     // particles
     gl.useProgram(prog);
@@ -451,6 +464,8 @@ export async function startHero(canvas, caption, hero, settings = "hero/hero.jso
     }
   }).observe(canvas);
 
-  startMorph(0, performance.now());
+  // The first morph opens part way in: its ease-in would show a cloud standing still for a second.
+  startMorph(0, performance.now() - 0.35 * CONFIG.morphMs);
+  hero.classList.add("on");
   requestAnimationFrame(frame);
 }

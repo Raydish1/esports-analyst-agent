@@ -21,6 +21,13 @@
 html { background: linear-gradient(90deg, var(--bg) 50%, var(--navy) 50%); overscroll-behavior: none; scroll-behavior: smooth; scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
 body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--bg); min-height: 100vh; }
+/* What app.js fills in or the server's reply moves: hidden until it has settled, then faded in. Fade only what sits on
+   an opaque panel, never the panels or the body: html's two halves show through those. The animation shows the controls
+   if the scripts never run. */
+.mode-badge, .debug-switch, .suggest, .composer, .chat-foot, .model-note { transition: opacity .25s ease-out; }
+.loading :is(.mode-badge, .debug-switch, .suggest, .composer, .chat-foot, .model-note) { opacity: 0; animation: show .25s 4s forwards; }
+@keyframes show { to { opacity: 1; } }
+.narrow { display: none; }  /* one column: the results come below the chat */
 button, input { font: inherit; }
 :focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
 
@@ -90,6 +97,7 @@ body.chatting .chat-wrap { margin-top: 0; }
 }
 .messages::-webkit-scrollbar { display: none; }
 .msg { max-width: 86%; padding: 11px 15px; font-size: 15.5px; line-height: 1.45; animation: pop .35s cubic-bezier(.2, .9, .3, 1.2) both; overflow-wrap: anywhere; }
+#messages > .msg:first-child { animation: none; }  /* the greeting is part of the page */
 .msg.bot { align-self: flex-start; background: #e9f2f3; color: var(--ink); }
 .msg.user { align-self: flex-end; background: var(--ink); color: #fff; }
 .msg.error { background: #fbe3e2; color: #a3262a; }
@@ -131,7 +139,8 @@ body.chatting .chat-wrap { margin-top: 0; }
 
 /* ---------- hero ---------- */
 
-.hero { position: relative; height: calc(100vh - var(--header-h)); min-height: 460px; margin: 0 -40px 0 -52px; }
+.hero { position: relative; height: calc(100vh - var(--header-h)); min-height: 460px; margin: 0 -40px 0 -52px; opacity: 0; transition: opacity .9s ease-out; }
+.hero.on { opacity: 1; }  /* hero.js, at its first frame: until then the canvas is black */
 .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hero .caption {
   position: absolute; left: 52px; bottom: 28px; font-weight: 800; font-size: 12px; letter-spacing: .2em;
@@ -153,6 +162,8 @@ body.chatting .chat-wrap { margin-top: 0; }
 .result .stat-card { border: 0; padding: 0; background: transparent; }
 
 @media (max-width: 960px) {
+  .wide { display: none; }
+  .narrow { display: inline; }
   html { background: var(--bg); }
   .seam { display: none; }
   .layout { grid-template-columns: 1fr; }
@@ -168,7 +179,7 @@ body.chatting .chat-wrap { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .msg, .result.enter, .result.flash, .typing i { animation: none; }
-  .intro, .chat-wrap { transition: none; }
+  .hero, .intro, .chat-wrap { transition: none; }
 }
 
 /* ---------- the Debug switch and panel (debug.js) ---------- */

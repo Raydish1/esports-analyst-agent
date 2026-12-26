@@ -6,7 +6,6 @@ import { renderCards } from "./cards.js";
 import { debugOn, debugPanel, debugSwitch } from "./debug.js";
 import { startHero } from "./hero.js";
 import { how, tableBlock } from "./how.js";
-import { jagify } from "./jag.js";
 import { render } from "./markdown.js";
 
 const $ = (id) => document.getElementById(id);
@@ -16,6 +15,7 @@ const form = $("composer");
 const box = $("q");
 const send = form.querySelector(".send");
 const SUGGESTIONS = 4;
+const REVEAL_MS = 800;  // the longest the controls stay hidden for the server's reply and the fonts
 
 const state = { conversation: null, busy: false, results: 0, demo: null, demoAsked: [], model: null };
 
@@ -385,13 +385,16 @@ function freeNote(on) {
 }
 
 async function init() {
-  const narrow = window.matchMedia("(max-width: 960px)");  // one column: the results come after the chat
-  const where = () => { $("where").textContent = narrow.matches ? "below" : "on the right"; };
-  where();
-  narrow.addEventListener("change", where);
   debugSwitch(document.querySelector(".site-header .bar"));
-  jagify();
-  startHero($("particles"), $("heroName"), $("hero"));
+  let reveal;
+  const shown = new Promise((resolve) => {
+    reveal = () => {
+      document.body.classList.remove("loading");
+      setTimeout(resolve, 300);  // once the controls have faded in (cortex.css)
+    };
+  });
+  setTimeout(reveal, REVEAL_MS);
+  startHero($("particles"), $("heroName"), $("hero"), shown);
   try {
     const info = await api("/api/info");
     const badge = $("mode");
@@ -415,6 +418,8 @@ async function init() {
   } catch (error) {
     await offline();
   }
+  await document.fonts.ready;
+  reveal();
 }
 
 // No backend answered: the page is on a static host (a preview, such as GitHub Pages) or the server is down. The page

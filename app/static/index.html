@@ -9,14 +9,22 @@
   <link rel="preconnect" href="https://api.fontshare.com">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=bespoke-sans@400,500,700,800,900&display=swap">
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=bespoke-sans@400,500,700,800,900&display=block">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@800;900&family=Montserrat:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="components.css">
   <link rel="stylesheet" href="cortex.css">
   <link rel="stylesheet" href="broadcast.css">
+  <script src="jag.js"></script>
   <script type="module" src="app.js"></script>
+  <!-- what app.js imports, fetched along with it -->
+  <link rel="modulepreload" href="broadcast.js">
+  <link rel="modulepreload" href="cards.js">
+  <link rel="modulepreload" href="debug.js">
+  <link rel="modulepreload" href="hero.js">
+  <link rel="modulepreload" href="how.js">
+  <link rel="modulepreload" href="markdown.js">
 </head>
-<body>
+<body class="loading">
   <header class="site-header">
     <div class="bar jag" data-jag="torn-bottom" data-seed="7">
       <div class="logo">
@@ -43,7 +51,7 @@
         <div class="chat jag" data-jag="card" data-seed="21">
           <div class="messages" id="messages" aria-live="polite">
             <div class="msg bot jag" data-jag="bubble" data-seed="3">Hi! Ask me about players, head-to-heads and official
-              events. Results show up <span id="where">on the right</span>.</div>
+              events. Results show up <span class="wide">on the right</span><span class="narrow">below</span>.</div>
           </div>
           <div class="suggest" id="suggest"></div>
           <form class="composer" id="composer">
@@ -70,5 +78,6 @@
       </div>
     </section>
   </main>
+  <script>jagify();</script>  <!-- here, so the edges are cut before the first paint -->
 </body>
 </html>

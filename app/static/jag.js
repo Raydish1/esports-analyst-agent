@@ -5,9 +5,12 @@
 //
 //   <div class="jag" data-jag="card" data-seed="21">   then jagify(root)
 //
+// A classic script, not a module: modules run after the browser's first paint, which showed the panels uncut for a
+// moment. The page loads this in its head and calls jagify() at the end of its body; the modules use the global.
+//
 // clip-path clips shadows too, so put a shadow on an unclipped parent (filter: drop-shadow(...)).
 
-export const JAG_STYLES = {
+const JAG_STYLES = {
   card: { perSide: [3, 5], inset: 7, chips: [1, 2], chipW: [10, 18], chipD: [5, 9] },
   bubble: { perSide: [2, 3], inset: 3, chips: [0, 1], chipW: [6, 9], chipD: [3, 5] },
   input: { perSide: [2, 4], inset: 3, chips: [0, 1], chipW: [6, 10], chipD: [3, 5] },
@@ -22,7 +25,7 @@ function rng(seed) {
 }
 
 // The clip path for a w x h element, in 0-1 units.
-export function jagPath(w, h, style, seed) {
+function jagPath(w, h, style, seed) {
   const R = rng(seed);
   const between = (a, b) => a + (b - a) * R();
   const int = (a, b) => Math.floor(between(a, b + 1));
@@ -89,7 +92,7 @@ function clipDefs() {
 }
 
 // Cut one element: its clip path is made once and refitted to its current size.
-export function applyJag(el) {
+function applyJag(el) {
   if (!el.dataset.jagId) el.dataset.jagId = `jag${++count}`;
   const id = el.dataset.jagId;
   const r = el.getBoundingClientRect();
@@ -110,7 +113,7 @@ export function applyJag(el) {
 const observer = new ResizeObserver((entries) => entries.forEach((e) => applyJag(e.target)));
 
 // Cut every .jag inside root (root itself too), and keep them fitted as they resize.
-export function jagify(root = document) {
+function jagify(root = document) {
   const els = [...root.querySelectorAll(".jag")];
   if (root.classList?.contains("jag")) els.unshift(root);
   for (const el of els) {
