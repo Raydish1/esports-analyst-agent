@@ -893,8 +893,9 @@ def rank_players(query, tools, by=None, top=5, mode=None, year=None, event=None,
             condition = f"at the events '{never_won}' means{f', in {mode}' if mode else ''}"
         where.append(f"r.player_id NOT IN (SELECT w.player_id FROM v_results w WHERE w.placement = 1{within})")
         scope += f", players who never won {condition}"
-    regional = query.rows("SELECT DISTINCT event_id, series || ' ' || year FROM v_event_series WHERE regional = 1 AND"
-                          f" event_id IN ({in_ids(found.events)}) ORDER BY 2") if found else []
+    # An event in two series (worlds, bcx) is named by one of them
+    regional = query.rows("SELECT event_id, MAX(series) || ' ' || year FROM v_event_series WHERE regional = 1 AND"
+                          f" event_id IN ({in_ids(found.events)}) GROUP BY event_id, year ORDER BY 2") if found else []
     counts = {by: "COUNT(*)"}  # each column after the player's, with how it's counted
     if not mode:
         counts.update({"1v1": "SUM(r.mode = '1v1')", "2v2": "SUM(r.mode = '2v2')"})

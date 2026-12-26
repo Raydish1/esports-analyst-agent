@@ -203,9 +203,9 @@ Views
   per 1v1 set, with both players' names, the score, and each player's placement at that event. {final_rule}
   sets, won and lost, query each side: winner_id = X OR loser_id = X reads every set and takes seconds.
 - v_event_series(series, year, event_id, tournament_name, event_name, start_date, mode, regional): the events of a
-  yearly series, 'worlds' (the World Championship) or 'bcx'. Always filter series. regional is 1 for a year held as
-  several regional championships (worlds 2020 and 2021, five each): an answer that counts titles says whether it
-  counted them.{rounds_view}
+  yearly series: 'worlds', the World Championship, which players also call BCX. Always filter series. regional is 1
+  for a year held as several regional championships (worlds 2020 and 2021, five each): an answer that counts titles
+  says whether it counted them.{rounds_view}
 
 Views that hold each pairing more than once
 - v_head_to_head_1v1 holds every pairing twice, once from each player's side. The row with player_id = A and

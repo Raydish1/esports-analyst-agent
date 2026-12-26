@@ -6,6 +6,11 @@ The next step is to improve the agent from the live site's feedback.
 
 ## From the live site
 
+- **0-2 finishes** (the user, 2026-12-26): a player who lost two sets and won none, out of the double elimination
+  bracket. No tool counts them. "Players with the most 0-2" was answered with sets lost 2-0, and "finished a tournament
+  with 0 wins 2 loses" with placements of 33rd or lower. In 1v1, tedam was given 79 and 52, and has 5. To decide:
+  whether a run with a win by the opponent's DQ is a 0-2. Of the 49,957 such runs in standard events, most have one.
+- An answer can keep a player's ID when the name before it is bold: "**sandstorm** (74433)".
 - **Past Power Rankings** (the user, 2026-12-26). "Was diddy ever PR'd" now gets "I can't tell from this data". The
   answer should also give the evidence for or against it from the player's own results: placements, wins over high
   seeds, losses to players who placed well, and how recent they were, since points last about a year. It must stay

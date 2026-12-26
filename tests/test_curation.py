@@ -49,6 +49,9 @@ class CurationTest(unittest.TestCase):
         terms = [(t.term, t.means) for t in cur.event_terms]
         self.assertIn(("winters", "winter championship"), terms)
         self.assertIn(("na", "north america"), terms)
+        series = {name: {(a.alias[-4:], a.event_id) for a in cur.event_aliases if a.alias.startswith(f"{name} 20")}
+                  for name in ("bcx", "worlds")}
+        self.assertEqual(series["bcx"], series["worlds"])  # live, "most bcx first" left out 2018 to 2021
         msi = [a for a in cur.event_aliases if a.alias == "msi"]
         self.assertEqual({a.event_id for a in msi}, {
             "tournament/brawlhalla-midseason-championship/event/brawlhalla-championship-1v1",

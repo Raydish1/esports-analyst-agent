@@ -2,6 +2,25 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-26: "bcx" means every World Championship
+
+**What it asked.** Live, "most bcx first" was answered with Boomie, Zen and yüz on 2 titles each. "sandstorm?" next got
+0 wins at Worlds. The alias `bcx` covered only the years named World Championship Expo (2017, and 2022 on), 12 events of
+the 36 that `worlds` covers, while the answer said "World Championship (BCX)". The conversation's length had no part.
+
+**What changed.** `bcx 2018` to `bcx 2021` are aliases of the same events as `worlds 2018` to `worlds 2021`, and `bcx` is
+an event term for "world championship", so "bcx 2020 na" is found. `rank_players` names a regional year once, though its
+events are in two series. The prompt says players call Worlds BCX.
+
+**Results.** On the unpublished build 20261226T225951Z, which differs from the live one only in event aliases and terms
+and in view definitions, with Gemini's free models, one run each:
+- All nine questions are right, the visitor's three in order among them: Sandstorm 6 titles (3 at regional
+  championships) and Boomie 5 (2 regional).
+- 61 result checks and 38 examples pass, and the replay of the 135 final runs flags nothing.
+- One answer kept a player's ID, as "**sandstorm** (74433)". That isn't fixed.
+
+**Decided.** The user asked for the fix. It reaches the live site only with a new data bundle.
+
 ## 2026-12-26: the live site's first questions from other people
 
 **What it asked.** The user asked for the problems in the 45 questions people sent on 2026-12-25 to be fixed, and for

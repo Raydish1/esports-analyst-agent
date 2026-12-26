@@ -366,7 +366,8 @@ WHERE m.is_no_contest = 0
 CREATE VIEW v_event_series AS
 -- The events of each yearly series: an event alias that is a name and a year ('worlds 2019'), for a name with two
 -- years or more, as resolve_event reads a series. On eval-v1: 'worlds' (the World Championship, 2017 on) and 'bcx'
--- (the years it was held as the Brawlhalla World Championship Expo).
+-- (the years it was held as the Brawlhalla World Championship Expo). Since 2026-12-26 'bcx' is every Worlds, as
+-- players use the name.
 --   * An event can be in two series (BCX 2022 is also Worlds 2022), so always filter series: series = 'worlds'.
 --   * mode is what the event counts as ('1v1' or '2v2').
 --   * regional is 1 when that year's championship was several events in that mode: Worlds 2020 and 2021 were held
