@@ -341,7 +341,17 @@ class PowerRankingsTest(Fixture):
                          [["EU", "1v1", 1, "C"], ["NA", "1v1", 1, "A"]])
         mine = self.call("power_rankings", player_id=A)
         self.assertEqual([r[:3] for r in self.rows(mine, "A's Power Rankings")], [["NA", "1v1", 1], ["NA", "2v2", 3]])
-        self.assertIn("D isn't in the Power Rankings of 2026-10-02.", self.call("power_rankings", player_id=D)["notes"])
+        absent = self.call("power_rankings", player_id=D)["notes"]
+        self.assertIn("D isn't in the Power Rankings of 2026-10-02.", absent)
+        self.assertIn("ranking points fade within about a year", absent[1])  # D's results are from 1970
+        self.assertIn("That says nothing about whether they were ranked earlier.", absent[1])
+
+    def test_one_dates_rankings_say_they_hold_no_history(self):
+        for arguments in ({"player_id": A}, {"player_id": D}, {"region": "na"}):
+            notes = " ".join(self.call("power_rankings", **arguments)["notes"])
+            self.assertIn("The data has no Power Rankings from before 2026-10-02.", notes)
+            self.assertIn("never answer yes, no, never or a length of time", notes)
+        self.assertEqual(templates.year_before("2026-11-17"), "2025-11-17")
 
     def test_a_region_the_rankings_dont_have_is_refused(self):
         self.assertIn("the Power Rankings' regions are NA, EU, SA (Brazil's too), SEA and MENA",

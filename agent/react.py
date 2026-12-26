@@ -103,6 +103,7 @@ Choosing a tool
     player_id and side="opponents", by="rate" for a best record (the counting rule below) or by="record" for the most
     wins against them
   - the official Power Rankings, a player's PR, or who is ranked #1 in a region: power_rankings
+  - whether someone was ever ranked, or for how long (past rankings aren't in the data): power_rankings, then say so
   - the biggest upsets, an event's upsets, or a player's biggest upset wins: upsets
   - whom a player beat or lost to at an event, or their sets there (result="lost" for the losses): player_sets
   - the most dominant win, a player's or an event's, or who won without dropping a game (flawless): dominant_wins

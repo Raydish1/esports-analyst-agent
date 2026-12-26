@@ -1120,9 +1120,19 @@ def most_between(query, ranked, name, what):
 PR_REGIONS = {"na": "NA", "eu": "EU", "sa": "SA", "brz": "SA", "sea": "SEA", "mena": "MENA"}  # Brazil plays in SA
 
 
+def year_before(day):
+    return f"{int(day[:4]) - 1}{day[4:]}"
+
+
 def power_rankings(query, tools, region=None, mode="1v1", top=10, player_id=None):
     """The official Power Rankings in pr_snapshots: a region's top N in a mode, every region's without one, or with
-    player_id each ranking the player is in."""
+    player_id each ranking the player is in.
+
+    One date can't show the past. Live, "was there ever a PR'd player named diddy" got "never been ranked" from it, with
+    an invented reason ("their best placement was 129th"), and "how long was sandstorm pr1" ran out of steps (2026-12-25).
+    Points last about a year, fading, and come from placing well, beating high seeds or losing to someone who placed well
+    (the user, 2026-12-26). The snapshot of 2026-11-17 fits: all 6,409 of its rankings are of players with a result in the
+    mode in the year before it, and 98% of the players with one are ranked."""
     mode, top = one_mode(mode), whole(top, "top")
     code = None
     if region is not None:
@@ -1145,11 +1155,22 @@ def power_rankings(query, tools, region=None, mode="1v1", top=10, player_id=None
         title = f"{name}'s Power Rankings"
         notes = [f"{name} isn't in the Power Rankings of {as_of}." if not rows else
                  f"{name} is ranked in {len(rows)} of the Power Rankings of {as_of}."]
+        if not rows:
+            (latest,), = query.rows("SELECT MAX(start_date) FROM v_results WHERE player_id ="
+                                    f" {player} AND start_date <= '{as_of}'")
+            if latest is None or latest < year_before(as_of):
+                notes.append((f"{name}'s last official result before then was on {latest}" if latest else
+                              f"{name} has no official result before then")
+                             + ", and ranking points fade within about a year, so none would be left by that date. That says"
+                             " nothing about whether they were ranked earlier.")
     else:
         rows = query.rows(f"{select} AND pr.mode = '{mode}' AND pr.power_ranking <= {top}"
                           + (f" AND pr.region = '{code}'" if code else "") + " ORDER BY pr.region, pr.power_ranking")
         title = f"the {mode} Power Rankings{f' of {code}' if code else ', each region'}, everyone ranked {ordinal(top)} or better"
         notes = [] if rows else [f"No player is ranked here ({mode}{f', {code}' if code else ''})."]
+    notes.append(f"The data has no Power Rankings from before {as_of}. If the question asks whether someone was ever ranked,"
+                 " when, or how long they were #1, say the past rankings aren't in the data: never answer yes, no, never or"
+                 " a length of time. No placement sets who is ranked, so give none as the reason.")
     notes.append(f"These are the official Power Rankings as of {as_of}, the only snapshot: the Stats API's ranking by"
                  " points, region by region and mode by mode. Their gold, silver, bronze, top8 and top32 are the Stats"
                  " API's own counts behind the ranking, not this data's counts of official results: say so if you give"
@@ -1950,7 +1971,8 @@ TEMPLATES = {t.name: t for t in (
         "The official Power Rankings (the Stats API's ranking by points, one snapshot, per region and mode): a region's"
         " top N in a mode, or each region's without region; with player_id, each ranking the player is in. Use it for"
         " who is ranked #1 or in the top 10 of a region, a player's PR or ranking, or who is best right now by the"
-        " official ranking. Its regions are NA, EU, SA, SEA and MENA.",
+        " official ranking. It holds one date, so not who was ranked before, or for how long. Its regions are NA, EU, SA,"
+        " SEA and MENA.",
         {"region": {"type": "string", "description": "na, eu, sa, sea or mena; leave out for every region"},
          "mode": {"type": "string", "enum": ["1v1", "2v2"], "description": "1v1 (the default) or 2v2"},
          "top": {"type": "integer", "description": "how many ranks to return: 10 (the default)"},
