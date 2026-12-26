@@ -2,6 +2,48 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-26: the live site's first questions from other people
+
+**What it asked.** The user asked for the problems in the 45 questions people sent on 2026-12-25 to be fixed, and for
+the failed ones to be asked again beside others the fixes could break. Seven had run out of steps. Most of those asked
+for the most of one exact placement ("most 33rds in NA"), which no template counted, or for wins in a row.
+
+**Setup.** Seven commits, each with tests:
+- `rank_players` takes `placement`, an exact place (33 for 33rds), and says when a bracket doesn't give that place (512
+  is 513). It also takes `by="top16s"` and `by="top32s"`.
+- `run_sql` lets the model look up the schema, and answers a wrong column or table with the real ones.
+- When the last step is still a tool call, the model is asked once more with its history written as plain text and no
+  tools. With the history as calls, Flash-Lite called a tool in 8 of 8 tries even with tools turned off. As plain text
+  it answered in 4 of 4.
+- `win_streaks` is new: the most 1st places in a row among a player's results in one mode, 1v1 and 2v2 apart. Only
+  another placement ends a streak. An event the player didn't enter doesn't. The definition is Claude's proposal.
+- `power_rankings` says that the data has no past rankings, and how points work as players know it.
+- The claim check sends back an answer that claims a past ranking.
+- A player ID written "(player ID 123)" is taken out of the answer, as "(123)" was. The leaderboard card's title names
+  the region and the year.
+
+**Results.** On the live build (20261221T192017Z), with Gemini's free models, one run each:
+- All seven failed questions are answered, in 2 or 3 steps, with the right figures.
+- 64 placement rankings match a separate count, the slowest in 1.9 s. The streaks match one too: acno? and Blaze with
+  17 in 2v2, and TigerBrawlhalla with 11 in 1v1.
+- Asking other questions found three faults. "Who placed top 32 the most" was counted as exactly 32nd, a side effect of
+  `placement`, now fixed. An answer kept a player's ID, also fixed. "Has there ever been a pr'd player named diddy" was
+  answered yes with a past ranking that no tool gave, after a note had said the data has none. That is why there is a
+  check as well as a note.
+- That check, replayed on 3,572 recorded answers, flags 6: five about that player, and a harmless "received a PR".
+- The name filter and the number check flag nothing in the 135 final runs. All 61 result checks and 38 examples pass.
+- Two answers are still poor. "Which player has the most sets won in a row" was answered with the longest runs to a win,
+  and some of those runs dropped a set. "Was 129th enough to get a pr" took the ranking's 129th place for a tournament's.
+
+The Power Rankings fit the rule players describe, that points last about a year. All 6,409 rankings are of players with
+a result in that mode in the year before the snapshot, and 98% of the players active in that year are ranked. Of the
+rankings, 2,474 are of players who placed no better than 129th in it. One date can't show the full formula.
+
+**Decided.** The fixes stay, and the live site gets them with the next deploy. Still open: the two poor answers,
+"tournaments" said for results, and the strong models that fail slowly before the pool falls back.
+
+Not measured: the evaluation set, which takes the user's OK.
+
 ## 2026-12-26: the names correction leaves another player's name alone
 
 **What it asked.** On q12 ("What was flowers' first top 8?"), Sonnet wrote "There is also a separate player named

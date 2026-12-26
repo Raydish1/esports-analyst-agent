@@ -492,6 +492,21 @@ The user then approved the two proposals that followed (in the log):
 - M2, the tools: ex36's note says to join players for the names, and to pair the sides on `side <> side` with the
   lower team first, never by side.
 
+## The live site's first questions (2026-12-26)
+
+- **One exact placement** (M2). `rank_players(placement=33)` counts how often each player placed exactly there. A "top
+  32" is `by="top32s"`, because a placement of 32 is another question, and one a bracket almost never gives.
+- **Wins in a row** (M2). `win_streaks` counts consecutive 1st places among all of a player's results in one mode. Only
+  another placement ends a streak.
+- **Schema lookups** (M2). The model may read `sqlite_master` and the like, and a wrong column or table is answered with
+  the real ones. It used to guess names until its steps ran out.
+- **The last step** (M4). When the last step is still a tool call, `Conversation.closing()` asks again with the history
+  as plain text and no tools, because the smaller Gemini models continue a history of calls with another call.
+- **Past Power Rankings** (M3). The data holds one date's. `claim_check.past_rankings` sends back an answer that says
+  someone was or wasn't ranked before it, and a yes or no that opens the answer to such a question. A sentence that says
+  it can't be told passes. The note alone wasn't enough: a model read it and still invented a ranking.
+- **How ranking points work** is what players say, not this data, and the tool's note labels it so.
+
 ## Checkpoint 5's three-agent pipeline (2026-11-22): an experiment arm, measured
 
 The user asked for Checkpoint 5's design built and measured beside the frozen agent (in the log, "Checkpoint 5's
@@ -555,8 +570,8 @@ All dated 2026-11-20. The user said to make the design calls and take the simple
   model picks a reading and says which one it took. c17 and the audit's a09 and a10 measure it.
 - Verifying c14 to c19 (`eval/questions/conversations-review.md`).
 
-- A definition for streaks (events in a row? in one mode?), if that kind should get a template. Upsets were defined
-  on 2026-11-21 (round five).
+- The definition of a win streak that `win_streaks` uses (2026-12-26): 1st places in a row among a player's results in
+  one mode, ended only by another placement. It's proposed, not confirmed.
 
 ## Runs
 
