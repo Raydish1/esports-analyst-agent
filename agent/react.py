@@ -907,6 +907,11 @@ class Shown:
                 or any(self.resolver.called(s) and not NUMBERISH.fullmatch(normalize(s)) for s in name_spans(said)))
 
 
+# a sentence that has turned to another player, up to where it names them: "a separate player named", "several other
+# players have gone by"
+OTHER_PLAYER = re.compile(r"\b(?:another|different|separate|others?)\b[^.!?\n]*$", re.I)
+
+
 def same_spelling(spelling, name):
     """Whether the question's spelling of a player is their name: the same but for case, or a team tag left out."""
     def forms(text):
@@ -923,6 +928,10 @@ def correct_names(answer, resolved, resolver, in_view=frozenset()):
       unless it's quoted (the name talked about, not used) or in parentheses just after the name, explaining it, or
       the answer already writes the name or the display there: a spelling that is the name's start matches inside it
       when a mark follows, and the swap wrote "Moni--" for "Moni-" and "Dragon!!" for "Dragon!" (2026-11-22).
+      Nor is it swapped where it's exactly the name of another player a tool returned and the answer means that
+      player: their ID follows, or the sentence says so before it (OTHER_PLAYER). "A separate player named Flowers"
+      became "named flowerVS" (q12, fixed 2026-12-26). An exact match alone isn't enough: "Sandstorm's 69 medals" are
+      gdsandstorm's, though another player is named Sandstorm.
     - A name in bold, quotes or a tag's shape just before a player ID that isn't that ID's name becomes it: '**Lucky**
       (player_id 147982)' becomes '**Zivai** (player_id 147982)'. But a name resolve_player decides as another player
       is left as it is, a pairing for the model (decided 2026-11-19): live, 'Raydish (player_id 147569)' had capsar's
@@ -940,11 +949,21 @@ def correct_names(answer, resolved, resolver, in_view=frozenset()):
         kept = [m.span() for m in QUOTED.finditer(answer)]
         kept += [m.span(1) for m in re.finditer(rf"{re.escape(name)}\**\s*(\([^)]*\))", answer, re.I)]
         named = next((m.start() for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", answer, re.I)), len(answer))
+        others = {(form.strip(), other) for other in in_view if canonical.get(other, other) != canonical.get(pid, pid)
+                  for form in (names.get(other) or "", (names.get(other) or "").split("|")[-1])}
         done = []
+
+        def anothers(m):
+            """Whether the spelling is another player's exact name here, and the answer means that player."""
+            ids = {other for form, other in others if form == m.group(0)}
+            cited = re.compile(AFTER_NAME).match(m.string, m.end())
+            return bool(ids) and (bool(cited) and canonical.get(int(cited[1]), int(cited[1])) in ids
+                                  or bool(OTHER_PLAYER.search(m.string[:m.start()])))
 
         def swap(m):
             here = m.string[m.start():].casefold()
-            if any(a <= m.start() < b for a, b in kept) or any(here.startswith(n.casefold()) for n in (name, shown)):
+            if (anothers(m) or any(a <= m.start() < b for a, b in kept)
+                    or any(here.startswith(n.casefold()) for n in (name, shown))):
                 return m.group(0)
             to = name if done or named < m.start() else shown
             done.append({"kind": "the question's spelling", "from": m.group(0), "to": to, "player_id": pid})

@@ -2,6 +2,32 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-26: the names correction leaves another player's name alone
+
+**What it asked.** On q12 ("What was flowers' first top 8?"), Sonnet wrote "There is also a separate player named
+Flowers, with only 3 official results" (2026-11-22). The names correction read "Flowers" as the question's spelling and
+wrote "a separate player named flowerVS", which is false. The user asked for the fix.
+
+**Setup.** One commit, with a test. `react.correct_names` no longer swaps the question's spelling where it's exactly
+(case included) the name of another player a tool returned and the answer means that player: their player_id follows the
+name, or the sentence has said "another", "other", "different" or "separate" before it. The old and new code were
+compared, with no model, on all 3,998 answers the model wrote in the recorded runs, drafts that a check sent back
+included. Players in view and names resolved were rebuilt from each run's tool results. The old code's replay swaps a
+name in 94 of the 106 answers whose record has such a swap. Of the other 12, 10 follow a player picked from
+suggestions, which the replay doesn't rebuild, and 2 are "Moni" to "Moni-", which a later fix stopped. None of those
+12 has the new rule's wording or ID at the name, so it leaves them as they are.
+
+**Results.**
+- The first version skipped every exact match in an answer that also names the question's player. It changed 9 answers:
+  5 for the better, and 4 for the worse. In those 4, qwen wrote "Sandstorm's medal count" for gdsandstorm, and another
+  player is named exactly Sandstorm.
+- With the wording or the ID needed too, it changes the 5 alone: q12 in both Sonnet arms, and "Several other players have
+  gone by Sandstorm", which had become "gone by gdsandstorm", in 3 answers of the run_sql-only arm.
+- The other 184 answers with such a swap are as before.
+
+**Decided.** The narrower rule stays. The live site gets it with the next deploy. Not measured with a model. The swap
+inside "formerly Godly" (2026-11-22) is a separate bug, still open.
+
 ## 2026-12-21: how losers' runs end, and the other bugs a review found
 
 **What it asked.** Before `main` caught up with `claude/web-app`, a code review of the branch (`/code-review high`)

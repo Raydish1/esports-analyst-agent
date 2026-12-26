@@ -762,6 +762,27 @@ class LoopTest(Fixture):
         self.assertEqual(swaps, [{"kind": "the question's spelling", "from": "Raydsh", "to": "Raydish", "player_id": 11,
                                   "times": 3}])  # live, 'Yuz' to 'yüz' was listed eleven times
 
+    def test_another_players_exact_name_isnt_swapped_for_the_player_the_question_means(self):  # q12, 2026-11-22
+        flowers = [("flowers", 5, "flowerVS", "flowerVS")]
+        live = ("I took \"flowers'\" to mean flowerVS (the possessive form). There is also a separate player named Flowers,"
+                " with only 3 official results.\n\nflowerVS's first top 8 was a 7th place in 2v2.")
+        self.assertEqual(react.correct_names(live, flowers, self.tools.resolver, in_view={5, 6}), (live, [], []))
+        # the question's own spelling is still corrected beside it
+        answer, _, _ = react.correct_names("flowers has a top 8. Another player, Flowers, has none.", flowers,
+                                           self.tools.resolver, in_view={5, 6})
+        self.assertEqual(answer, "flowerVS has a top 8. Another player, Flowers, has none.")
+        # the other player's ID beside the name says who it is
+        answer, _, _ = react.correct_names("Zivai won. Godly (player_id 20) didn't.", [("godly", 19, "Zivai",
+                                           "Zivai (formerly Godly)")], self.tools.resolver, in_view={19, 20})
+        self.assertEqual(answer, "Zivai won. Godly (player_id 20) didn't.")
+        # no result returned the other player, so the name can only be the question's
+        answer, _, _ = react.correct_names("A different player lost to Flowers.", flowers, self.tools.resolver, in_view={5})
+        self.assertEqual(answer, "A different player lost to flowerVS.")
+        # and with nothing to say it's the other player, it's the question's: "Sandstorm's 69 medals", gdsandstorm's
+        answer, _, _ = react.correct_names("flowerVS placed 7th. Flowers's 2v2 is better.", flowers, self.tools.resolver,
+                                           in_view={5, 6})
+        self.assertEqual(answer, "flowerVS placed 7th. flowerVS's 2v2 is better.")
+
     def test_a_spelling_that_starts_the_name_isnt_swapped_where_the_answer_writes_the_name(self):  # "Moni--"
         resolved = [("dragon", 22, "Dragon!", "Dragon!")]
         answer, swaps, _ = react.correct_names("Dragon! won 3 events.", resolved, self.tools.resolver)
