@@ -597,10 +597,37 @@ def mixed_conditions(sql):
     return found
 
 
+SCHEMA_TABLES = {"sqlite_master", "sqlite_schema"}
+
+
+def sources(sql):
+    """The tables and views a query names after FROM, JOIN or a comma in a FROM list, in lowercase, as often as it does.
+    Text values are left out, so a name inside one isn't read as a table."""
+    bare = re.sub(r"'(?:[^']|'')*'", "''", sql)
+    return [t.lower() for t in re.findall(r"\b(?:from|join)\s+[\"`\[]?(\w+)", bare, re.I)] + [
+        t.lower() for t in re.findall(r"\bfrom\s+[^()]*?,\s*[\"`\[]?(\w+)", bare, re.I)]
+
+
+def columns_hint(error, query, db):
+    """For a query that names a column no table it reads has: the columns each of those tables does have. Live, the
+    model guessed r.region four times in a day, then spent the question's steps looking for the real names, which the
+    name filter also refused (2026-12-26)."""
+    if "no such column" not in error:
+        return ""
+    found = []
+    for name in dict.fromkeys(sources(query)):
+        columns = [row[1] for row in db.execute(f'PRAGMA table_info("{name}")')]
+        if columns:
+            found.append(f"{name} has {', '.join(columns)}")
+    return f". {'; '.join(found)}." if found else ""
+
+
 def name_filters(sql):
     """The filters a query looks a player up by name with, as written: in the player check's smoke test, q01 filtered
     on players.name = 'Boomie', which seven players share, and answered for another of them (docs/experiments.md,
     2026-11-17)."""
+    if set(sources(sql)) and set(sources(sql)) <= SCHEMA_TABLES:  # the schema's names are tables', never players'
+        return []
     read = {t.lower() for t in re.findall(r"\b(player_aliases|event_aliases)\b", sql, re.I)}
     bound = {"player_aliases"} | {a.lower() for a in re.findall(rf"\bplayer_aliases\s+(?:as\s+)?{CLAUSE_WORDS}(\w+)", sql, re.I)}
     found = []
@@ -712,7 +739,7 @@ def run_sql(query, path=SNAPSHOT, seconds=SQL_SECONDS):
         if "interrupted" in str(e):
             return {"error": f"stopped after {seconds} s. Filter the views by literal player IDs from resolve_player,"
                              " not by a lookup inside the query, and aggregate in SQL."}
-        return {"error": f"{type(e).__name__}: {e}"}
+        return {"error": f"{type(e).__name__}: {e}{columns_hint(str(e), query, db)}"}
     finally:
         db.close()
     if not rows and columns:

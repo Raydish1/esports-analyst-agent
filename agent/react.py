@@ -657,12 +657,28 @@ class Tools:
         if name == "run_sql":
             value = arguments.get("query")
             if isinstance(value, str) and value.strip():
-                return run_sql(value, self.path)
+                return self.pointed(run_sql(value, self.path))
             return {"error": "run_sql takes one argument, query: one SQLite SELECT statement"}
         if name in TEMPLATES and name in self.names:
             return TEMPLATES[name].call(self, arguments)
         return {"error": f"there is no tool named {name!r}: the tools are"
                          f" {listed([tool['function']['name'] for tool in self.offered])}"}
+
+
+    def pointed(self, result):
+        """A run_sql result whose error names something a tool has and no table does, with that tool named: live, the
+        model queried power_rankings as a table, and a region column that isn't there (2026-12-26)."""
+        error = str(result.get("error") or "")
+        missing = re.search(r"no such (table|column): (?:\w+\.)?(\w+)", error)
+        if not missing or not self.templates:
+            return result
+        kind, name = missing.group(1), missing.group(2).lower()
+        if kind == "table" and name in self.names:
+            return {"error": f"{error}. {name} is a tool, not a table: call it."}
+        if kind == "column" and name == "region":
+            return {"error": f"{error} No table has an event's region: pass region to a template that takes it, such as"
+                             " rank_players or player_results."}
+        return result
 
 
 # The answer check

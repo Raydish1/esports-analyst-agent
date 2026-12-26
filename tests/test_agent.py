@@ -1581,5 +1581,31 @@ class PromptTest(unittest.TestCase):
         self.assertIn('"at official events" for results of both modes', prompt)
 
 
+class SchemaLookupTest(Fixture):
+    """Live, 2026-12-26: five questions ran out of steps on refused schema lookups."""
+
+    def test_a_schema_lookup_isnt_a_players_name(self):
+        from tools import name_filters
+        for sql in ("SELECT sql FROM sqlite_master WHERE name = 'v_results'",
+                    "SELECT name, sql FROM sqlite_master WHERE type = 'view' AND name LIKE '%result%'",
+                    "SELECT sql FROM sqlite_schema WHERE name IN ('events', 'event_terms')"):
+            self.assertEqual(name_filters(sql), [], sql)
+        for sql in ("SELECT * FROM players WHERE name = 'Boomie'",
+                    "SELECT * FROM sqlite_master, players WHERE players.name = 'Boomie'",
+                    "SELECT * FROM players WHERE name = 'x' AND EXISTS (SELECT 1 FROM sqlite_master)",
+                    "SELECT * FROM (SELECT * FROM players) WHERE name = 'from sqlite_master'"):
+            self.assertTrue(name_filters(sql), sql)
+
+    def test_a_missing_column_or_table_gets_the_real_ones(self):
+        tools = react.Tools(self.path)
+        error = tools.call("run_sql", {"query": "SELECT r.region FROM players r"})["error"]
+        self.assertIn("players has player_id, name", error)
+        self.assertIn("No table has an event's region: pass region to a template", error)
+        self.assertTrue(tools.call("run_sql", {"query": "SELECT * FROM power_rankings"})["error"].endswith(
+            "power_rankings is a tool, not a table: call it."))
+        plain = tools.call("run_sql", {"query": "SELECT * FROM nowhere"})["error"]
+        self.assertTrue(plain.endswith("no such table: nowhere"))
+
+
 if __name__ == "__main__":
     unittest.main()
