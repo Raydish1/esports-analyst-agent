@@ -548,3 +548,20 @@ GROUP BY a1, b1, a2, b2
 ORDER BY sets DESC
 LIMIT 5
 '''
+
+[[example]]
+id = "ex37"
+shape = "ranking_exact_placement"
+question = "Who has the most 4th place finishes in 2v2?"
+note = "One exact placement: placement = 4, not placement <= 4. Rank the counts with RANK() so ties stay whole."
+call = 'rank_players(placement=4, mode="2v2")'
+call_note = "placement counts one exact place (17 for the most 17ths, 3 for bronze medals) instead of by, with mode, region, year and event as usual. Give every player tied in the result."
+sql = '''
+WITH counted AS (
+  SELECT player_id, COUNT(*) AS fourths FROM v_results
+  WHERE mode = '2v2' AND placement = 4
+  GROUP BY player_id)
+SELECT rank, player_id, fourths FROM (SELECT *, RANK() OVER (ORDER BY fourths DESC) AS rank FROM counted)
+WHERE rank <= 5
+ORDER BY rank, player_id
+'''

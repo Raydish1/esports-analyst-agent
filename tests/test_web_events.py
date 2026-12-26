@@ -55,6 +55,7 @@ class LabelTest(unittest.TestCase):
                          "Getting Raydish's medals in 2v2 in 2024")
         self.assertEqual(label("player_results", {"player_id": 999}, self.NAMES), "Getting a player's results")
         self.assertEqual(label("rank_players", {"by": "wins", "mode": "1v1"}), "Ranking players by tournament wins in 1v1")
+        self.assertEqual(label("rank_players", {"placement": 33, "mode": "1v1"}), "Counting who placed 33rd the most in 1v1")
 
     def test_names_come_from_any_tool_result(self):
         step = {"tool_calls": [call("resolve_player", {"name": "godlyy"}, GODLY)]}

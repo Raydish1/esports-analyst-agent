@@ -81,6 +81,10 @@ def player_id(value):
         return None
 
 
+def ordinal_word(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
 def scope(arguments):
     """' in 2v2 in 2024 at “bcx”': a template's filters, as words."""
     parts = []
@@ -117,6 +121,9 @@ def tool_label(name, arguments, names=None):
     if name == "head_to_head":
         return f"Finding the set history between {who('player_id')} and {who('opponent_id')}"
     if name == "rank_players":
+        place = player_id(arguments.get("placement"))
+        if place:
+            return f"Counting who placed {ordinal_word(place)} the most{scope(arguments)}"
         return f"Ranking players by {RANK_BY.get(arguments.get('by'), 'results')}{scope(arguments)}"
     return f"Calling {name}"
 

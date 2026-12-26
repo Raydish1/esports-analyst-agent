@@ -963,7 +963,7 @@ class RankPlayersTest(Fixture):
             "Players on the same rank are tied: give them the same place.",
             "A tournament's 1v1 and 2v2 are separate events, and each counts: wins (1st places) at both count twice. Say so.",
             "The crew battles column counts each player's crew battles among these: a crew's placement is a team result,"
-            " counted as 1v1. Say so."])
+            " counted as 1v1. They're already in the total: never add them to it. Say so."])
         self.assertEqual([row[:4] for row in self.rows(self.call("rank_players", by="top8s", top=1), "players ranked")],
                          [[1, "A", A, 5], [1, "B", B, 5]])  # a cutoff never splits a tie
         self.assertEqual([row[1] for row in self.rows(self.call("rank_players", by="medals", top=2), "players ranked")],
@@ -993,6 +993,22 @@ class RankPlayersTest(Fixture):
                                            " regional championships' counts each player's wins at them. Say whether your"
                                            " answer counts them.")
 
+    def test_an_exact_placement_is_counted_alone_with_its_ties(self):
+        out = self.call("rank_players", placement=3)
+        self.assertEqual(out["tables"][0]["columns"], ["rank", "player", "player_id", "placed 3rd", "1v1", "2v2",
+                                                       "crew battles"])
+        self.assertEqual(self.rows(out, "players ranked by 3rd places, everyone ranked 5th or better"),
+                         [[1, "A", A, 1, 0, 1, 0], [1, "B", B, 1, 0, 1, 0], [1, "C", C, 1, 1, 0, 0], [1, "F", F, 1, 1, 0, 0]])
+        doubles = self.call("rank_players", by="wins", placement="3rds", mode="2v2")  # the exact place decides
+        self.assertEqual([row[1] for row in self.rows(doubles, "players ranked by 3rd places")], ["A", "B"])
+        self.assertIn("placement is a whole number", self.call("rank_players", placement="last")["error"])
+
+    def test_a_placement_brackets_dont_give_points_to_the_nearest_one_they_do(self):
+        out = self.call("rank_players", placement=512)
+        self.assertIn("Call again with placement=513", out["notes"][0])
+        for usual in (1, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513):
+            self.assertIsNone(templates.unusual_place(usual), usual)
+
     def test_past_the_rows_listed_a_tie_group_is_counted_whole_not_split(self):
         with patch.object(templates, "RANKED_AT_MOST", 2):
             out = self.call("rank_players", by="wins")
@@ -1005,8 +1021,7 @@ class RankPlayersTest(Fixture):
         self.assertEqual(self.rows(self.call("rank_players", by="Top 8s"), "players ranked by top 8s")[0][:2], [1, "A"])
         self.assertEqual(self.rows(self.call("rank_players", by="titles"), "players ranked by wins")[0][:2], [1, "A"])
         self.assertEqual(self.call("rank_players")["error"],
-                         "rank_players needs by: rank_players takes by, top, mode, year, since, until, region, event,"
-                         " never_won")
+                         "rank_players needs by ('wins', 'medals' or 'top8s') or placement (an exact place, such as 17)")
         self.assertEqual(self.call("rank_players", by="wins", mode="crew")["error"], "mode is '1v1' or '2v2', not 'crew'")
         out = self.call("rank_players", by="wins", event="league")
         self.assertEqual(([t["what"] for t in out["tables"]], out["ran"]), (["the closest events"], []))

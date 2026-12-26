@@ -327,14 +327,16 @@ class Cards:
 
         if name == "rank_players":
             t = table_with(out, "rank", "player", "player_id")
-            by = next((c for c in (t or {}).get("columns", []) if c in ("wins", "medals", "top8s", "top8")), None)
+            by = next((c for c in (t or {}).get("columns", []) if c in ("wins", "medals", "top8s", "top8")
+                       or c.startswith("placed ")), None)
             if not t or not by:
                 return None
-            unit = {"wins": "WINS", "medals": "MEDALS"}.get(by, "TOP 8S")
+            unit = {"wins": "WINS", "medals": "MEDALS"}.get(by, "TIMES" if by.startswith("placed ") else "TOP 8S")
+            what = f"{by.removeprefix('placed ').upper()} PLACES" if unit == "TIMES" else unit
             for r in t.get("rows") or []:
                 c = dict(zip(t["columns"], r))
                 rows.append(row(c["rank"], [c["player_id"]], [c["player"]], c[by]))
-            title = f"MOST OFFICIAL {(mode + ' ') if mode else ''}{unit}"
+            title = f"MOST OFFICIAL {(mode + ' ') if mode else ''}{what}"
         elif name == "power_rankings":
             t = table_with(out, "rank", "player", "points", "region")
             if not t:

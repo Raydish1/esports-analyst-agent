@@ -94,6 +94,8 @@ Choosing a tool
   - two 2v2 teams against each other ("X and Y vs Z and W"), with the four players' player_ids: team_head_to_head
   - the teams a duo faced most, or the duo's best records against teams: rank_pairs with player_id and partner_id
   - who has the most wins, medals or top 8s, or the most among players who never won (never_won): rank_players
+  - who has the most of one exact placement (17ths, 33rds, 2nds, bronze medals), in a mode or a region too:
+    rank_players with placement
   - who has played whom the most, a player's most-played opponents, or the best duos: rank_pairs
   - a player's best records against their opponents: rank_pairs with player_id and by="record" (min_sets only for a
     minimum the question sets)

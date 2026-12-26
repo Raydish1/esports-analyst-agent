@@ -199,6 +199,12 @@ class ChoosingTest(unittest.TestCase):
                          [(1, ["Alpha"], 30), (2, ["Beta"], 26), (2, ["Gamma"], 26)])
         self.assertIn("1. Alpha 30 wins; 2. Beta 26 wins; 2. Gamma 26 wins", figures.summary([card]))
 
+    def test_a_ranking_of_one_placement_gets_a_leaderboard_that_names_it(self):  # 23 live answers had no card
+        out = {"tables": [{"columns": ["rank", "player", "player_id", "placed 33rd", "1v1"], "rows": [[1, "Alpha", 1, 9, 9]]}]}
+        (card,) = Stub().build(turn(call("rank_players", {"placement": 33, "mode": "1v1"}, out)))
+        self.assertEqual((card["title"], card["unit"], card["rows"][0]["value"]),
+                         ("MOST OFFICIAL 1v1 33RD PLACES", "TIMES", 9))
+
     def test_a_list_the_leaderboard_doesnt_draw_gets_none(self):
         several = {"tables": [{"columns": ["region", "mode", "rank", "player", "player_id", "points"],
                                "rows": [["NA", "1v1", 1, "Alpha", 1, 9.0], ["EU", "1v1", 1, "Beta", 2, 8.0]]}]}

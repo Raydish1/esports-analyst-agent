@@ -331,7 +331,10 @@ def ranking(name, arguments):
     if name not in ("rank_players", "rank_pairs"):
         return ""
     of = str(arguments.get("of") or "opponents") if name == "rank_pairs" else ""
-    by = str(arguments.get("by") or ("events" if of == "teammates" else "sets" if of else "wins"))
+    if name == "rank_players" and arguments.get("placement"):
+        by = f"placement {arguments['placement']}"
+    else:
+        by = str(arguments.get("by") or ("events" if of == "teammates" else "sets" if of else "wins"))
     scope = [f"in {arguments['mode']}"] if arguments.get("mode") else []
     scope += [f"{k} {arguments[k]}" for k in ("year", "since", "until", "region", "event") if arguments.get(k)]
     return f"{name}{f' of {of}' if of else ''} by {by}" + (f", {', '.join(scope)}" if scope else "")

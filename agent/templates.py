@@ -53,6 +53,9 @@ CUTS = {1: "wins (1st places)", 3: "medals (placed 3rd or better)", 8: "top 8s (
 BY = {"wins": 1, "medals": 3, "top8s": 8}  # what rank_players counts, and the placement it counts up to
 BY_WORDS = {"wins": {"wins", "win", "titles", "title"}, "medals": {"medals", "medal", "podiums", "podium"},
             "top8s": {"top8s", "top8", "top8finishes"}}  # as a model may write them, without spaces or punctuation
+# The placements a double elimination bracket gives: 1 to 4, then ties at 5, 7, 9, 13, 17, 25, 33, 49... Asked for "the most
+# 512ths", an answer named five players with one each, when the place is 513th (live, 2026-12-26)
+USUAL_PLACES = sorted({1, 2, 3, 4} | {n * 2 ** k + 1 for n in (2, 3) for k in range(1, 12)})
 RANKED_AT_MOST = 30  # rows of a ranking listed; a tie group past them is counted instead
 PLAYER_ARGUMENTS = ("player_id", "opponent_id", "partner_id", "opponent_partner_id")  # the arguments that take a player, which person() reads
 # An event name that says only the mode, which a list of 1v1 sets leaves out (set_event): 'Brawlhalla Championship
@@ -845,9 +848,30 @@ ANY_WIN = {"any", "anything", "all", "ever", "yes", "true", "event", "events", "
            "official events", "a title", "titles"}  # never_won: an official win anywhere
 
 
-def rank_players(query, tools, by, top=5, mode=None, year=None, event=None, since=None, until=None, region=None,
-                 never_won=None):
-    by, top = one_by(by), whole(top, "top")
+def unusual_place(placement):
+    """The note for a placement brackets don't give, with the nearest ones they do, or None."""
+    if placement in USUAL_PLACES or placement > USUAL_PLACES[-1]:
+        return None
+    near = min(USUAL_PLACES, key=lambda p: (abs(p - placement), p))
+    return (f"Brackets rarely place anyone exactly {ordinal(placement)}: ties share {ordinal(near)}, the nearest usual"
+            f" place. Call again with placement={near}, and give both, saying which is which.")
+
+
+def rank_players(query, tools, by=None, top=5, mode=None, year=None, event=None, since=None, until=None, region=None,
+                 never_won=None, placement=None):
+    """Players ranked by their wins, medals or top 8s, or, with placement, by how often they placed exactly there. Live,
+    27 of 45 questions in a day asked for the most 17ths, 33rds or 7ths (2026-12-26), which only hand-written SQL could
+    count: it cut ties at five rows and had no region to filter on."""
+    if by is None and placement is None:
+        raise Refused("rank_players needs by ('wins', 'medals' or 'top8s') or placement (an exact place, such as 17)")
+    if placement is not None:  # the exact place decides, whatever by says beside it
+        placement = whole(int(m[1]) if isinstance(placement, str) and (
+            m := re.fullmatch(r"\s*(\d+)\s*(?:st|nd|rd|th)s?\s*", placement, re.I)) else placement, "placement")
+        by, kept, counted_what = f"placed {ordinal(placement)}", f"r.placement = {placement}", f"{ordinal(placement)} places"
+    else:
+        by = one_by(by)
+        kept, counted_what = f"r.placement <= {BY[by]}", CUTS[BY[by]]
+    top = whole(top, "top")
     mode = None if mode is None else one_mode(mode)
     narrow = narrowing(tools, year, since, until, event, region)
     found = narrow.found
@@ -879,7 +903,7 @@ def rank_players(query, tools, by, top=5, mode=None, year=None, event=None, sinc
         counts["at regional championships"] = f"SUM(r.event_id IN ({', '.join(quoted(e) for e, _ in regional)}))"
     rows = query.rows(
         f"WITH counted AS (SELECT r.player_id, {', '.join(f'{sql} AS c{i}' for i, sql in enumerate(counts.values()))}"
-        f" FROM v_results r WHERE {' AND '.join([f'r.placement <= {BY[by]}'] + where)} GROUP BY r.player_id),"
+        f" FROM v_results r WHERE {' AND '.join([kept] + where)} GROUP BY r.player_id),"
         " ranked AS (SELECT *, RANK() OVER (ORDER BY c0 DESC) AS rank FROM counted)"
         f" SELECT ranked.rank, p.name, ranked.player_id, {', '.join(f'c{i}' for i in range(len(counts)))} FROM ranked"
         f" JOIN players p ON p.player_id = ranked.player_id WHERE ranked.rank <= {top} ORDER BY ranked.rank, p.name")
@@ -891,9 +915,9 @@ def rank_players(query, tools, by, top=5, mode=None, year=None, event=None, sinc
             listed += members
     notes = (found.notes + status_notes(query, found.events) if found else []) + narrow.notes
     if not rows:
-        notes.append(f"No player has any {CUTS[BY[by]]} here ({scope}), so the ranking is empty.")
+        notes.append(f"No player has any {counted_what} here ({scope}), so the ranking is empty.")
     if left:
-        counted = [f"{len(group)} tied at rank {group[0][0]} with {group[0][3]} {by} each" for group in left[:3]]
+        counted = [f"{len(group)} tied at rank {group[0][0]} with {group[0][3]} {counted_what if placement else by} each" for group in left[:3]]
         below = sum(len(group) for group in left[3:])
         notes.append(f"Past {RANKED_AT_MOST} rows a tie isn't split, so these players are counted but not listed:"
                      f" {joined(counted)}{f', and {below} ranked below them' if below else ''}. Narrow the question (a"
@@ -901,19 +925,23 @@ def rank_players(query, tools, by, top=5, mode=None, year=None, event=None, sinc
     if len({row[0] for row in listed}) < len(listed):
         notes.append("Players on the same rank are tied: give them the same place.")
     if not mode and rows:
-        notes.append(f"A tournament's 1v1 and 2v2 are separate events, and each counts: {CUTS[BY[by]]} at both count"
+        notes.append(f"A tournament's 1v1 and 2v2 are separate events, and each counts: {counted_what} at both count"
                      " twice. Say so.")
     crews = 3 + list(counts).index("crew battles") if "crew battles" in counts else None
     if crews and any(row[crews] for row in listed):
         notes.append("The crew battles column counts each player's crew battles among these: a crew's placement is a team"
-                     " result, counted as 1v1. Say so.")
+                     " result, counted as 1v1. They're already in the total: never add them to it. Say so.")
+    unusual = placement and unusual_place(placement)
+    if unusual:
+        notes.insert(0, unusual)
     if regional:
         years = list(dict.fromkeys(y for _, y in regional))
         notes.append(f"{joined([repr(y) for y in years])} {'was' if len(years) == 1 else 'were each'} held as several"
-                     f" regional championships, all counted here: 'at regional championships' counts each player's {by}"
+                     f" regional championships, all counted here: 'at regional championships' counts each player's"
+                     f" {counted_what if placement else by}"
                      " at them. Say whether your answer counts them.")
     return observation("rank_players", scope, notes, [
-        table(f"players ranked by {CUTS[BY[by]]}, everyone ranked {ordinal(top)} or better: ties all included",
+        table(f"players ranked by {counted_what}, everyone ranked {ordinal(top)} or better: ties all included",
               ["rank", "player", "player_id", *counts], listed)], query.ran, event=found and found.about)
 
 
@@ -1791,8 +1819,12 @@ TEMPLATES = {t.name: t for t in (
         " crew battles. Use it for who has the most wins, titles, majors, medals or top 8s, overall or in a mode, a"
         " year, a time window (since, until), a region, or an event or series ('worlds', 'bcx'). never_won leaves out"
         " the players who ever won an official event ('any'), or the events a name means ('worlds'): for the most top 8s"
-        " without a win, or the best player who never won worlds. Any other condition: use run_sql.",
-        {"by": {"type": "string", "enum": list(BY), "description": "what to count: wins, medals or top8s"},
+        " without a win, or the best player who never won worlds. placement counts one exact place instead of by: the most 17ths, 33rds, 7ths or bronze"
+         " medals (placement 3). Any other condition: use run_sql.",
+        {"by": {"type": "string", "enum": list(BY), "description": "what to count: wins, medals or top8s; leave out with"
+                                                                   " placement"},
+         "placement": {"type": "integer", "description": "count one exact placement: 33 for the most 33rds, 2 for the most"
+                                                         " 2nd places or silver medals, 3 for bronze"},
          "top": {"type": "integer", "description": "how many ranks to return: 5 (the default) is everyone ranked 5th or"
                                                    " better"},
          "mode": {"type": "string", "enum": ["1v1", "2v2"], "description": "one mode only; leave out for both"},
@@ -1803,7 +1835,7 @@ TEMPLATES = {t.name: t for t in (
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"},
          "never_won": {"type": "string", "description": "leave out the players who ever won: 'any' for an official"
                                                         " event, or an event or series name such as 'worlds'"}},
-        ("by",), rank_players),
+        (), rank_players),
     Template(
         "rank_pairs",
         "Pairs of players ranked at official events, each pair once, every tie included. of='opponents' (the default):"
