@@ -321,6 +321,9 @@ TOOLS = [
 # (Tools(templates=False)). The prompt (without_templates) and the loop's messages (SQL_WORDS) follow the same flag
 SQL_TOOLS = [tool for tool in TOOLS if tool["function"]["name"] not in TEMPLATES]
 QUERIES = {"run_sql", *TEMPLATES}  # the tools that query the results: a call to one is a new query
+# What ends the request that follows a tool call on the last step (Conversation.closing)
+CLOSING = ("No more lookups can be made. Answer the question now, from the results above. If they don't answer all of it,"
+           " give what they do show, and say in a sentence what you couldn't find.")
 LAST_STEP = "You have one step left: reply with your answer, without calling a tool."
 CHECK = ("Before this answer is final: it {what}, which no tool returned in this conversation. If that means a"
          " player, find them with a tool first (resolve_player for a name, run_sql for a player_id) and answer from what"
@@ -1330,6 +1333,24 @@ class Conversation:
     def messages(self):
         return [self.system, *self.earlier, *self.previous, *self.current]
 
+    def closing(self):
+        """The conversation as one plain message, its calls and results written out, for the answer when the model calls
+        a tool on its last step. Live, seven questions ended there with no answer (2026-12-25). With its calls in the
+        history, Gemini 3.5 Flash-Lite called one more in 8 tries of 8: told not to, with calling off, and with no tools
+        declared. Written out so, both Flash-Lite models answered in 4 of 4."""
+        said = []
+        for m in [*self.earlier, *self.previous, *self.current]:
+            if m["role"] == "tool":
+                said.append(f"Result of {m['tool_name']}: {m['content']}")
+            elif m["role"] == "user":
+                said.append(f"User: {m['content']}")
+            else:
+                said += [f"You looked up: {c['function'].get('name')}"
+                         f" {json.dumps(parsed(c['function'].get('arguments')), ensure_ascii=False)}"
+                         for c in m.get("tool_calls") or []]
+                said += [f"You: {m['content']}"] if m.get("content") else []
+        return [self.system, {"role": "user", "content": "\n\n".join([*said, CLOSING])}]
+
     def ask(self, question):
         """Answer a question (turn), and keep it in the conversation with its answer."""
         if self.previous:  # its question and answer, and what the page showed beside the answer
@@ -1498,7 +1519,11 @@ class Conversation:
         for number in range(1, max_steps + 1):
             begun = time.monotonic()
             try:
-                reply = self.chat(self.messages, tools=self.tools.offered, **self.model)
+                reply, uncalled = self.chat(self.messages, tools=self.tools.offered, **self.model), []
+                if number == max_steps and called and (reply.get("message") or {}).get("tool_calls"):
+                    uncalled = reply["message"]["tool_calls"]
+                    log(f"  step {number}: {len(uncalled)} more tool calls not run; asked for the answer instead")
+                    reply = self.chat(self.closing(), tools=[], **self.model)
             except (urllib.error.URLError, TimeoutError) as e:
                 body = e.read().decode("utf-8", "replace")[:300] if isinstance(e, urllib.error.HTTPError) else ""
                 trace["outcome"] = f"request error at step {number}: {e} {body}".strip()
@@ -1512,6 +1537,9 @@ class Conversation:
             step.update({k: reply[k] for k in ("usage", "input_transformations", "model") if reply.get(k)})  # another
             # backend's: its input by price (cache writes, reads, the rest), any thinking block it dropped
             # (anthropic_chat.py), and the model that answered, which the model pool picks per question (pool.py)
+            if uncalled:
+                step["uncalled"] = [{"name": c["function"].get("name"), "arguments": c["function"].get("arguments")}
+                                    for c in uncalled]
             trace["steps"].append(step)
             log(f"  step {number}: {step['seconds']:.1f} s, {step['output_tokens']} tokens, thinking {len(thinking):,} characters")
             if not calls:

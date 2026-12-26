@@ -1250,8 +1250,22 @@ class LoopTest(Fixture):
         self.assertEqual(ask.sent[1][2]["content"], "")
         self.assertEqual(len(ask.sent[1][2]["tool_calls"]), 1)
 
+    def test_a_call_on_the_last_step_gets_the_results_as_text_and_an_answer(self):
+        calls, offered = [("resolve_player", {"name": "megd"})], []
+        ask = Scripted(reply(calls=calls), reply(calls=[("run_sql", {"query": "SELECT 1"})]), reply("It's **megD**."))
+        trace = react.run("who is megd", self.tools, ask=lambda m, **model: offered.append(model["tools"]) or ask(m),
+                          max_steps=2, log=lambda *_: None)
+        self.assertEqual((trace["outcome"], trace["answer"], trace["steps_used"]), ("answered", "It's **megD**.", 2))
+        self.assertEqual(trace["steps"][1]["uncalled"], [{"name": "run_sql", "arguments": {"query": "SELECT 1"}}])
+        self.assertEqual((trace["steps"][1]["tool_calls"], offered[2]), ([], []))
+        system, asked = ask.sent[2]
+        self.assertEqual((system["role"], asked["role"]), ("system", "user"))
+        for part in ("User: ", "who is megd", 'You looked up: resolve_player {"name": "megd"}',
+                     "Result of resolve_player: {", react.CLOSING):
+            self.assertIn(part, asked["content"])
+
     def test_the_step_limit_ends_a_question_and_the_observation_before_the_last_step_says_so(self):
-        ask = Scripted(*[reply(calls=[("resolve_player", {"name": "megd"}), ("resolve_player", {"name": "boomie"})])] * 3)
+        ask = Scripted(*[reply(calls=[("resolve_player", {"name": "megd"}), ("resolve_player", {"name": "boomie"})])] * 4)
         trace = react.run("q", self.tools, ask=ask, max_steps=3, log=lambda *_: None)
         self.assertEqual((trace["outcome"], trace["answer"], trace["steps_used"]), ("step limit", None, 3))
         self.assertEqual([c["observation"] for c in trace["steps"][2]["tool_calls"]], [None, None])
