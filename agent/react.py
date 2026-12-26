@@ -106,6 +106,7 @@ Choosing a tool
   - the biggest upsets, an event's upsets, or a player's biggest upset wins: upsets
   - whom a player beat or lost to at an event, or their sets there (result="lost" for the losses): player_sets
   - the most dominant win, a player's or an event's, or who won without dropping a game (flawless): dominant_wins
+  - the longest win streak, or the most tournaments won in a row or consecutively: win_streaks
   - the longest runs to a win, every set the winner played counted (both brackets, every phase): dominant_wins with
     by="sets"{rounds_choice}
   - a player's career earnings, or the top earners: run_sql on v_career_earnings, one figure per player (a player with

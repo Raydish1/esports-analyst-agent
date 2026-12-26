@@ -1028,5 +1028,31 @@ class RankPlayersTest(Fixture):
         self.assertTrue(out["notes"][0].endswith("Call again with one tournament's name, as listed here."))
 
 
+class WinStreaksTest(Fixture):
+    def test_a_streak_ends_at_any_other_placement_and_the_modes_are_apart(self):
+        win, lost = (1, "T", "1v1", "2020", "standard"), (2, "T", "1v1", "2020", "standard")
+        found = templates.streaks_of([win, win, lost, lost, win])
+        self.assertEqual([(len(wins), end) for wins, end in found], [(2, lost), (1, None)])
+        self.assertEqual(templates.streaks_of([lost]), [])
+        out = self.call("win_streaks")
+        # A won the Cup, then placed 2nd in the League, then won the crew battle; B's crew battle follows a 5th
+        self.assertEqual([r[:5] for r in self.rows(out, "the longest win streaks")][0][4], 2)
+        self.assertEqual([r[1:5] for r in self.rows(out, "the longest win streaks")][0], ["C", C, "1v1", 2])
+        self.assertIn("Crew battles count as 1v1", " ".join(out["notes"]))
+        doubles = self.rows(self.call("win_streaks", mode="2v2"), "the longest win streaks")
+        self.assertEqual([(r[1], r[4], r[9]) for r in doubles], [("A", 1, "3rd at Duos 2, 1970-01-01"),
+                                                              ("B", 1, "3rd at Duos 2, 1970-01-01")])
+
+    def test_one_players_streaks_and_a_player_without_a_win(self):
+        out = self.call("win_streaks", player_id=C)
+        self.assertEqual([r[4] for r in self.rows(out, "C's win streaks")], [2])
+        self.assertEqual(len(self.rows(out, "the events of C's longest streak")), 2)
+        none = self.call("win_streaks", player_id=D)
+        self.assertEqual((none["tables"], none["notes"][-1]), ([], "D has no official win here (official events, 1v1 and"
+                                                                  " 2v2)."))
+        narrowed = self.call("win_streaks", year=2020)
+        self.assertIn("Only the results in 2020 count here", " ".join(narrowed["notes"]))
+
+
 if __name__ == "__main__":
     unittest.main()

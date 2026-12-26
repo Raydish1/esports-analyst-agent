@@ -1314,6 +1314,78 @@ def player_sets(query, tools, player_id, result=None, mode="1v1", year=None, sin
                        query.ran, player={"player_id": player, "name": name}, event=narrow.found and narrow.found.about)
 
 
+# win_streaks
+
+def streaks_of(results):
+    """A player's runs of consecutive wins in one mode, from their results there in time order, each (placement,
+    tournament, event, date, format): [(the wins, the result that ended the run, None if none did)]."""
+    out, wins = [], []
+    for r in results:
+        if r[0] == 1:
+            wins.append(r)
+        elif wins:
+            out.append((wins, r))
+            wins = []
+    return out + ([(wins, None)] if wins else [])
+
+
+def win_streaks(query, tools, top=5, mode=None, player_id=None, year=None, since=None, until=None, region=None, event=None):
+    """The most official events won in a row: consecutive 1st places among the results a player has in one mode, any other
+    placement ending the run. 1v1 and 2v2 are counted apart, so a run in one isn't ended by the other. With player_id,
+    that player's runs. Live, "who has the longest tournament winstreak" got the most wins in all, and "i mean
+    consecutive tournaments won" ran out of steps (2026-12-25)."""
+    top, mode = whole(top, "top"), None if mode is None else one_mode(mode)
+    narrow = narrowing(tools, year, since, until, event, region)
+    if narrow.found and not narrow.found.usable:
+        return unanswered("win_streaks", narrow.found, query)
+    player, name, given = person(tools, player_id) if player_id is not None else (None, None, None)
+    where, scope = conditions(mode, narrow)
+    who = f"r.player_id = {player}" if player else "r.player_id IN (SELECT player_id FROM v_official_wins)"
+    results = {}
+    for pid, m, *r in query.rows(
+            "SELECT r.player_id, r.mode, r.placement, r.tournament_name, r.event_name, r.start_date, r.format"
+            f" FROM v_results r WHERE {' AND '.join([who, *where])} ORDER BY r.start_date, r.start_time, r.event_id"):
+        results.setdefault((pid, m), []).append(r)
+    runs = [(len(wins), pid, m, wins, end) for (pid, m), rs in results.items() for wins, end in streaks_of(rs)]
+    names = tools.resolver.names
+    runs.sort(key=lambda r: (-r[0], r[3][0][3], (names.get(r[1]) or "").casefold()))
+    lengths = [r[0] for r in runs]
+    ranked = [(1 + lengths.index(r[0]), *r) for r in runs]
+    kept = [g for g in tie_groups([r for r in ranked if r[0] <= top])]
+    listed, left = [], []
+    for group in kept:  # a tie is listed whole or counted, never split
+        (left if left or listed and len(listed) + len(group) > RANKED_AT_MOST else listed).extend(group)
+    notes = ((narrow.found.notes + status_notes(query, narrow.found.events)) if narrow.found else []) + narrow.notes
+    if given != player:
+        notes.append(merged(given, player, name))
+    notes.append("A win streak is official events won in a row: consecutive 1st places among all the results a player has in"
+                 " that mode, 1v1 and 2v2 counted apart, and any other placement ends it. Say it was counted so."
+                 + (f" Only the results {' '.join(narrow.said)} count here: others neither end a streak nor add to it."
+                    if narrow else ""))
+    if any(w[4] == "crew_battle" for r in listed for w in r[4]):
+        notes.append("Crew battles count as 1v1: a streak with crew_battles above 0 includes that many team wins. Say so.")
+    if mode != "1v1" and any(r[3] == "2v2" for r in listed) and not player:
+        notes.append("Partners who won the same 2v2 events in a row have a row each: name them as a pair.")
+    if len({r[0] for r in listed}) < len(listed):
+        notes.append("Streaks on the same rank are tied: give them the same place.")
+    if left:
+        notes.append(f"Past {RANKED_AT_MOST} rows a tie isn't split, so {len(left)} more streaks, of {left[0][1]} or fewer"
+                     " wins, are counted but not listed: say so.")
+    if not listed:
+        notes.append(f"{name or 'No player'} has {'no' if player else 'an'} official win here ({scope}).")
+    rows = [[rank, names.get(pid), pid, m, n, set_event(wins[0][1], wins[0][2]), wins[0][3], set_event(wins[-1][1], wins[-1][2]),
+             wins[-1][3], f"{ordinal(end[0])} at {set_event(end[1], end[2])}, {end[3]}" if end else "not ended: no later"
+             " result here", sum(w[4] == "crew_battle" for w in wins)] for rank, n, pid, m, wins, end in listed]
+    tables = [table(f"{f'{name}' + chr(39) + 's' if player else 'the longest'} win streaks, everyone ranked {ordinal(top)}"
+                    " or better", ["rank", "player", "player_id", "mode", "wins_in_a_row", "first_win", "from", "last_win",
+                                   "to", "ended_by", "crew_battles"], rows) if rows else None]
+    if player and listed and listed[0][1] > 1:
+        tables.append(table(f"the events of {name}'s longest streak", ["event", "date"],
+                            [[set_event(w[1], w[2]), w[3]] for w in listed[0][4]], optional=True))
+    return observation("win_streaks", scope, notes, tables, query.ran,
+                       player=player and {"player_id": player, "name": name}, event=narrow.found and narrow.found.about)
+
+
 # dominant_wins
 
 @dataclass(frozen=True)
@@ -1937,6 +2009,24 @@ TEMPLATES = {t.name: t for t in (
          "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         (), dominant_wins),
+    Template(
+        "win_streaks",
+        "The longest win streaks: official events won in a row, consecutive 1st places among all the results a player has"
+        " in one mode, with the first and last win, their dates and the result that ended the streak, every tie included."
+        " With player_id, that player's streaks. Use it for the longest win streak, the most tournaments won in a row or"
+        " consecutively, or whether a player ever won several in a row, narrowed to a mode, a year, a time window, a region"
+        " or a series ('worlds') when the question is. It counts events won in a row, not sets, and not all wins"
+        " (rank_players).",
+        {"top": {"type": "integer", "description": "how many ranks to return: 5 (the default)"},
+         "mode": {"type": "string", "enum": ["1v1", "2v2"], "description": "one mode only; leave out for both, each"
+                                                                            " counted apart"},
+         "player_id": {"type": "integer", "description": "one player's streaks: their player_id, from resolve_player"},
+         "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
+         "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
+         "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
+         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
+        (), win_streaks),
     Template(
         "losers_runs",
         "Runs through the losers' (lower) bracket at official events: a side's losers' bracket sets won in a row at one"
