@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 ORDINALS = ["first", "second", "third", "fourth", "fifth"]
 TOP_WHAT = {1: "tournament wins", 3: "medals", 8: "top 8s"}
-RANK_BY = {"wins": "tournament wins", "medals": "medals", "top8s": "top 8s"}
+RANK_BY = {"wins": "tournament wins", "medals": "medals", "top8s": "top 8s", "top16s": "top 16s", "top32s": "top 32s"}
 # What the page says while the model thinks, after a step a check sent back (the key is react's step key)
 CHECK_LABELS = {
     "no_tool_check": "Double-checking: looking the facts up instead of answering from memory",

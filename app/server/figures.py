@@ -327,16 +327,18 @@ class Cards:
 
         if name == "rank_players":
             t = table_with(out, "rank", "player", "player_id")
-            by = next((c for c in (t or {}).get("columns", []) if c in ("wins", "medals", "top8s", "top8")
+            by = next((c for c in (t or {}).get("columns", []) if c in ("wins", "medals", "top8s", "top16s", "top32s")
                        or c.startswith("placed ")), None)
             if not t or not by:
                 return None
-            unit = {"wins": "WINS", "medals": "MEDALS"}.get(by, "TIMES" if by.startswith("placed ") else "TOP 8S")
+            unit = "TIMES" if by.startswith("placed ") else {"wins": "WINS", "medals": "MEDALS"}.get(by, f"TOP {by[3:].upper()}")
             what = f"{by.removeprefix('placed ').upper()} PLACES" if unit == "TIMES" else unit
             for r in t.get("rows") or []:
                 c = dict(zip(t["columns"], r))
                 rows.append(row(c["rank"], [c["player_id"]], [c["player"]], c[by]))
-            title = f"MOST OFFICIAL {(mode + ' ') if mode else ''}{what}"
+            place = f"{args['region']} ".upper() if args.get("region") else ""  # as the model wrote it: "na"
+            when = f" IN {args['year']}" if args.get("year") else ""
+            title = f"MOST OFFICIAL {place}{(mode + ' ') if mode else ''}{what}{when}"
         elif name == "power_rankings":
             t = table_with(out, "rank", "player", "points", "region")
             if not t:

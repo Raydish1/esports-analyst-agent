@@ -204,6 +204,8 @@ class ChoosingTest(unittest.TestCase):
         (card,) = Stub().build(turn(call("rank_players", {"placement": 33, "mode": "1v1"}, out)))
         self.assertEqual((card["title"], card["unit"], card["rows"][0]["value"]),
                          ("MOST OFFICIAL 1v1 33RD PLACES", "TIMES", 9))
+        (card,) = Stub().build(turn(call("rank_players", {"placement": 33, "region": "na", "year": 2025}, out)))
+        self.assertEqual(card["title"], "MOST OFFICIAL NA 33RD PLACES IN 2025")  # live, an NA list's card didn't say NA
 
     def test_a_list_the_leaderboard_doesnt_draw_gets_none(self):
         several = {"tables": [{"columns": ["region", "mode", "rank", "player", "player_id", "points"],

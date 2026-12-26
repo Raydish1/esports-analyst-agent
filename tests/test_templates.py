@@ -350,7 +350,7 @@ class PowerRankingsTest(Fixture):
         for arguments in ({"player_id": A}, {"player_id": D}, {"region": "na"}):
             notes = " ".join(self.call("power_rankings", **arguments)["notes"])
             self.assertIn("The data has no Power Rankings from before 2026-10-02.", notes)
-            self.assertIn("never answer yes, no, never or a length of time", notes)
+            self.assertIn("open the answer with \"I can't tell from this data\": never with yes, no, never", notes)
         self.assertEqual(templates.year_before("2026-11-17"), "2025-11-17")
 
     def test_a_region_the_rankings_dont_have_is_refused(self):
@@ -1027,11 +1027,12 @@ class RankPlayersTest(Fixture):
                                                    " listed: 2 tied at rank 2 with 2 wins each. Narrow the question"))
 
     def test_arguments_it_cant_use_get_errors_and_an_event_must_be_one_tournament(self):
-        self.assertEqual(self.call("rank_players", by="points")["error"], "by is 'wins', 'medals' or 'top8s', not 'points'")
+        self.assertEqual(self.call("rank_players", by="points")["error"], "by is 'wins', 'medals', 'top8s', 'top16s' or 'top32s', not 'points'")
+        self.assertEqual(self.rows(self.call("rank_players", by="Top 32"), "players ranked by top 32s")[0][:2], [1, "A"])
         self.assertEqual(self.rows(self.call("rank_players", by="Top 8s"), "players ranked by top 8s")[0][:2], [1, "A"])
         self.assertEqual(self.rows(self.call("rank_players", by="titles"), "players ranked by wins")[0][:2], [1, "A"])
         self.assertEqual(self.call("rank_players")["error"],
-                         "rank_players needs by ('wins', 'medals' or 'top8s') or placement (an exact place, such as 17)")
+                         "rank_players needs by ('wins', 'medals', 'top8s', 'top16s' or 'top32s') or placement (an exact place, such as 17)")
         self.assertEqual(self.call("rank_players", by="wins", mode="crew")["error"], "mode is '1v1' or '2v2', not 'crew'")
         out = self.call("rank_players", by="wins", event="league")
         self.assertEqual(([t["what"] for t in out["tables"]], out["ran"]), (["the closest events"], []))
@@ -1049,6 +1050,7 @@ class WinStreaksTest(Fixture):
         self.assertEqual([r[:5] for r in self.rows(out, "the longest win streaks")][0][4], 2)
         self.assertEqual([r[1:5] for r in self.rows(out, "the longest win streaks")][0], ["C", C, "1v1", 2])
         self.assertIn("Crew battles count as 1v1", " ".join(out["notes"]))
+        self.assertIn("an event the player didn't enter doesn't", " ".join(out["notes"]))  # an answer said it did
         doubles = self.rows(self.call("win_streaks", mode="2v2"), "the longest win streaks")
         self.assertEqual([(r[1], r[4], r[9]) for r in doubles], [("A", 1, "3rd at Duos 2, 1970-01-01"),
                                                               ("B", 1, "3rd at Duos 2, 1970-01-01")])

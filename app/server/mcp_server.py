@@ -77,7 +77,7 @@ CARD_TOOLS = [
                    "required": ["player_id", "partner_id", "opponent_id", "opponent_partner_id"]}),
     types.Tool(name="leaderboard_card", description="A ranked list as a leaderboard image (up to 10 rows, ties sharing a"
                " rank): give the list tool and the arguments you'd call it with: rank_players (by wins, medals or"
-               " top8s, or an exact placement), power_rankings (one region and mode), event_results (one event, with a top), or rank_pairs"
+               " top8s, top16s or top32s, or an exact placement), power_rankings (one region and mode), event_results (one event, with a top), or rank_pairs"
                " (of='teammates'). Returns the image and a line of what it shows.",
                inputSchema={"type": "object", "properties": {
                    "list": {"type": "string", "enum": ["rank_players", "power_rankings", "event_results", "rank_pairs"]},
