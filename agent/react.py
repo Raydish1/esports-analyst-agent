@@ -65,7 +65,7 @@ from number_check import (Claim, Evidence, Window, claims as number_claims, left
                           without)
 from templates import PLAYER_ARGUMENTS, TEMPLATES  # noqa: E402
 from tools import (CONFIDENT, SNAPSHOT, SQL_SECONDS, TOKEN_BUDGET, EventResolver, Resolver, connect,  # noqa: E402
-                   has_rounds, mixed_conditions, name_filters, player_ids, run_sql, tables)
+                   has_records, has_rounds, mixed_conditions, name_filters, player_ids, run_sql, tables)
 
 MODEL = "qwen3:30b"  # the web app reads it too (app/server/runner.py on claude/web-app)
 OPTIONS = {"num_ctx": 32768, "num_predict": 8192}  # plus the seed. The comparison's 16,384-token context is too small
@@ -109,7 +109,7 @@ Choosing a tool
   - the most dominant win, a player's or an event's, or who won without dropping a game (flawless): dominant_wins
   - the longest win streak, or the most tournaments won in a row or consecutively: win_streaks
   - the longest runs to a win, every set the winner played counted (both brackets, every phase): dominant_wins with
-    by="sets"{rounds_choice}
+    by="sets"{rounds_choice}{records_choice}
   - a player's career earnings, or the top earners: run_sql on v_career_earnings, one figure per player (a player with
     no row has no figure, which isn't $0)
 - Give a template an event's name as the question writes it. It finds the events itself, so don't call resolve_event
@@ -205,7 +205,7 @@ Views
 - v_event_series(series, year, event_id, tournament_name, event_name, start_date, mode, regional): the events of a
   yearly series: 'worlds', the World Championship, which players also call BCX. Always filter series. regional is 1
   for a year held as several regional championships (worlds 2020 and 2021, five each): an answer that counts titles
-  says whether it counted them.{rounds_view}
+  says whether it counted them.{rounds_view}{records_view}
 
 Views that hold each pairing more than once
 - v_head_to_head_1v1 holds every pairing twice, once from each player's side. The row with player_id = A and
@@ -500,16 +500,27 @@ ROUNDS = {
                    " 'grand' there.\n  Filter by event_id, winner_id or loser_id. For one player's")}
 
 
-def round_lines(path):
-    """The prompt's lines on bracket rounds for the snapshot at path (ROUNDS or NO_ROUNDS)."""
-    return ROUNDS if has_rounds(path) else NO_ROUNDS
+# The same for the set records (tools.has_records)
+NO_RECORDS = {"records_choice": "", "records_view": ""}
+RECORDS = {
+    "records_choice": ("\n  - who went 0-2 (or another set record) or finished last the most, or how often a player did:"
+                       " rank_records"),
+    "records_view": (
+        "\n- v_set_records(player_id, event_id, competition_key, tournament_name, event_name, year, start_date, mode, wins,"
+        " losses):\n  one row per player per 1v1 or 2v2 tournament, with the sets they won and lost there. wins includes an"
+        " opponent's DQ.\n  0-2 is wins = 0 AND losses = 2.")}
+
+
+def optional_lines(path):
+    """The prompt's lines on what only some snapshots keep: bracket rounds and set records."""
+    return {**(ROUNDS if has_rounds(path) else NO_ROUNDS), **(RECORDS if has_records(path) else NO_RECORDS)}
 
 
 def prompt(path, steps, templates=True):
     """The system prompt for the snapshot at path, for the tools offered (Tools.templates)."""
     text, (first, last) = SYSTEM if templates else without_templates(SYSTEM), coverage(path)
     return text.format(budget=f"{TOKEN_BUDGET:,}", seconds=SQL_SECONDS, steps=steps, first=first, last=last,
-                       **round_lines(path))
+                       **optional_lines(path))
 
 
 def without_templates(text):
@@ -631,9 +642,9 @@ class Tools:
 
     def __init__(self, path=SNAPSHOT, templates=True):
         self.path, self.templates = path, templates
-        rounds = has_rounds(path)
+        lacks = [need for need, has in (("needs_rounds", has_rounds), ("needs_records", has_records)) if not has(path)]
         self.offered = [tool for tool in (TOOLS if templates else SQL_TOOLS)
-                        if rounds or not getattr(TEMPLATES.get(tool["function"]["name"]), "needs_rounds", False)]
+                        if not any(getattr(TEMPLATES.get(tool["function"]["name"]), need, False) for need in lacks)]
         self.names = {tool["function"]["name"] for tool in self.offered}
         db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
         try:

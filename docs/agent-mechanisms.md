@@ -498,6 +498,8 @@ The user then approved the two proposals that followed (in the log):
   32" is `by="top32s"`, because a placement of 32 is another question, and one a bracket almost never gives.
 - **Wins in a row** (M2). `win_streaks` counts consecutive 1st places among all of a player's results in one mode. Only
   another placement ends a streak.
+- **A tournament's set record** (M2). `rank_records` counts who went 0-2, or another record, from `v_set_records`. It
+  reads "last place" as 0-2, and its note makes the answer say so.
 - **Schema lookups** (M2). The model may read `sqlite_master` and the like, and a wrong column or table is answered with
   the real ones. It used to guess names until its steps ran out.
 - **The last step** (M4). When the last step is still a tool call, `Conversation.closing()` asks again with the history

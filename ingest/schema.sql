@@ -206,6 +206,18 @@ CREATE TABLE match_players (
 );
 CREATE INDEX match_players_player ON match_players (player_id);
 
+CREATE TABLE set_records (         -- each player's sets won and lost at each tournament (build_records.py)
+  player_id        INTEGER NOT NULL REFERENCES players (player_id),  -- canonical
+  event_id         TEXT NOT NULL REFERENCES events (event_id),       -- the competition's last phase they played
+  mode             TEXT NOT NULL,     -- '1v1' | '2v2'
+  sets_won         INTEGER NOT NULL,  -- played and won; a DQ or a forfeit isn't played
+  sets_lost        INTEGER NOT NULL,
+  free_wins        INTEGER NOT NULL,  -- moved on because the opponent was disqualified
+  dq_losses        INTEGER NOT NULL,  -- was disqualified
+  unknown_forfeits INTEGER NOT NULL,  -- Challengermode forfeits whose winner isn't reported
+  PRIMARY KEY (player_id, event_id, mode)
+) WITHOUT ROWID;                   -- else the key, with its long event IDs, is stored twice
+
 -- Rankings (§1) and earnings (§6a)
 
 CREATE TABLE pr_snapshots (        -- a PR row as the Stats API reported it

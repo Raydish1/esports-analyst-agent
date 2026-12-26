@@ -11,6 +11,7 @@
 --   * v_entries also has players who played without a placement;
 --   * v_events leaves a held-out event out of the counts (decision 3);
 --   * v_win_runs is new, and v_event_coverage computes per event what the schema proposal's §4 listed;
+--   * v_set_records is new (2026-12-26): a player's set record at a tournament, from set_records;
 --   * v_sets_1v1 and v_event_series are new (2026-11-10), written for the agent: a set with both players, and the
 --     events of a yearly series. A snapshot frozen before them gets them as temporary views (agent/tools.py).
 
@@ -421,3 +422,24 @@ SELECT r.player_id, r.match_id, r.event_id, r.competition_key, r.mode, r.format,
 FROM v_match_results r
 JOIN matches m ON m.match_id = r.match_id
 WHERE m.bracket_side IS NOT NULL;
+
+CREATE VIEW v_set_records AS
+-- One row per player (canonical) per 1v1 or 2v2 tournament they played a set at, with their set record there, as its
+-- bracket shows it: a tournament in phases is one row. Crew battles and side formats are left out.
+--   * wins and losses are the record: 0-2 is wins = 0 AND losses = 2, out of a double elimination bracket without
+--     winning a set (decided 2026-12-26). It's the worst a player who plays on can do, so "finished last" is counted
+--     by it too, though a player with a bye, or with no-shows below them, places a step above the last place.
+--   * wins = sets_won + free_wins. A free win is an opponent's DQ or forfeit: it isn't a set won in any other count,
+--     but it moved the player on, so a run with one isn't 0-2.
+--   * losses are sets lost in play. A player who was disqualified has dq_losses > 0: 0-1 and a DQ isn't 0-2.
+--   * A Challengermode forfeit whose winner isn't reported is a free win for a player who lost two sets: a second loss
+--     ends the run, so the forfeit wasn't one. For anyone else unknown_forfeits counts it, and wins doesn't.
+--   * In 2v2 both partners have a row.
+SELECT s.player_id, s.event_id, v.competition_key, v.tournament_name, v.event_name, v.year, v.start_date, v.start_time,
+       s.mode, v.format, v.is_official,
+       s.sets_won + s.free_wins + CASE WHEN s.sets_lost >= 2 THEN s.unknown_forfeits ELSE 0 END AS wins,
+       s.sets_lost AS losses, s.sets_won,
+       s.free_wins + CASE WHEN s.sets_lost >= 2 THEN s.unknown_forfeits ELSE 0 END AS free_wins,
+       s.dq_losses, CASE WHEN s.sets_lost >= 2 THEN 0 ELSE s.unknown_forfeits END AS unknown_forfeits
+FROM set_records s
+JOIN v_events v ON v.event_id = s.event_id;

@@ -125,6 +125,10 @@ def tool_label(name, arguments, names=None):
         if place:
             return f"Counting who placed {ordinal_word(place)} the most{scope(arguments)}"
         return f"Ranking players by {RANK_BY.get(arguments.get('by'), 'results')}{scope(arguments)}"
+    if name == "rank_records":
+        record = str(arguments.get("record") or "that record")
+        whose = f"{who('player_id')}'s {record} finishes" if arguments.get("player_id") else f"who went {record} the most"
+        return f"{'Finding' if arguments.get('player_id') else 'Counting'} {whose}{scope(arguments)}"
     if name == "win_streaks":
         whose = f"{who('player_id')}'s" if arguments.get("player_id") else "the longest"
         return f"Finding {whose} win streaks{scope(arguments)}"

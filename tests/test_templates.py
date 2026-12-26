@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "tests"))  # for the other tests' fixtures, howeve
 import react  # noqa: E402
 import templates  # noqa: E402
 from test_agent import Scripted, reply  # noqa: E402
-from test_views import A, A2, B, C, D, E, F, build, populate  # noqa: E402
+from test_views import A, A2, B, C, D, E, F, build, build_records, populate  # noqa: E402
 
 
 class Fixture(unittest.TestCase):
@@ -606,6 +606,59 @@ class LosersRunEndingsTest(Fixture):
         for word in ("disqualified", "DQ", "DQ'd", "forfeit"):
             rows = self.call("losers_runs", ended=word)["tables"][0]["rows"]
             self.assertEqual({(r[1], r[3]) for r in rows}, {("E", "No Shows Open"), ("E", "Forfeit Masters")}, word)
+
+
+class RankRecordsTest(Fixture):
+    """The Open (1v1), where D went 0-2, E lost two sets around an opponent's DQ, and F around a forfeit whose winner
+    isn't reported; and the Pairs Open (2v2), where C and D went 0-2."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        db = sqlite3.connect(cls.path)
+        db.executemany("INSERT INTO events (event_id, host, tournament_name, year, start_time, is_official, is_twos,"
+                       " is_online, fetched_at) VALUES (?, 'SGG', ?, 2021, ?, 1, ?, 0, 't')",
+                       [("open", "Open", 1612137600, 0), ("pairs", "Pairs Open", 1612224000, 1)])
+        sets = [("open", 2, 0, 1, [A], [D]), ("open", 2, 1, 1, [B], [D]),
+                ("open", 2, 0, 1, [A], [E]), ("open", 0, -1, 1, [E], [C]), ("open", 2, 0, 1, [B], [E]),
+                ("open", 2, 0, 1, [A], [F]), ("open", 0, 0, None, [F], [C]), ("open", 2, 0, 1, [B], [F]),
+                ("pairs", 2, 0, 1, [A, B], [C, D]), ("pairs", 2, 0, 1, [E, F], [C, D])]
+        db.executemany("INSERT INTO matches (match_id, event_id, side1_score, side2_score, reported_winner_side, source,"
+                       " fetched_at) VALUES (?, ?, ?, ?, ?, 'startgg', 't')", [(f"o{i}", *s[:4]) for i, s in enumerate(sets)])
+        db.executemany("INSERT INTO match_players VALUES (?, ?, ?)", [
+            (f"o{i}", side, p) for i, s in enumerate(sets) for side, ps in ((1, s[4]), (2, s[5])) for p in ps])
+        db.execute(build_records.RECORDS)
+        db.commit()
+        db.close()
+        cls.tools = react.Tools(cls.path)
+
+    def test_a_run_with_a_free_win_isnt_0_2_and_ties_share_a_place(self):
+        out = self.call("rank_records", record="0-2")
+        self.assertEqual(self.rows(out, "players ranked"), [[1, "D", D, 2, 5, 1, 1], [2, "C", C, 1, 5, 0, 1]])
+        self.assertEqual(self.rows(self.call("rank_records", record="0-2", mode="1v1"), "players ranked"), [[1, "D", D, 1, 3]])
+        tied = self.call("rank_records", record="1-2", mode="1v1", year=2021)
+        self.assertEqual([r[:4] for r in self.rows(tied, "players ranked")], [[1, "E", E, 1], [1, "F", F, 1]])
+        self.assertIn("Players on the same rank are tied: give them the same place.", tied["notes"])
+
+    def test_a_record_reads_as_a_model_may_write_it(self):
+        for written in ("0-2", "0 2", "0 wins 2 loses", "0W-2L", "0 wins, 2 losses", "last place"):
+            self.assertEqual(self.call("rank_records", record=written, top=1)["tables"][0]["rows"][0][1], "D", written)
+        self.assertIn("such as '0-2'", self.call("rank_records", record="bad")["error"])
+        self.assertIn("needs record", self.call("rank_records")["error"])
+
+    def test_one_players_tournaments_with_the_record(self):
+        out = self.call("rank_records", record="0-2", player_id=D)
+        self.assertEqual(self.rows(out, "D's count"), [[None, "D", D, 2, 5, 1, 1]])
+        self.assertEqual([r[0] for r in self.rows(out, "the tournaments")], ["Pairs Open", "Open"])
+        none = self.call("rank_records", record="0-2", player_id=A2, year=2021)  # A's other record
+        self.assertIn("A never went 0-2 here (official events, 1v1 and 2v2, in 2021).", none["notes"])
+
+    def test_the_prompt_and_tool_come_only_with_the_records(self):
+        self.assertIn("v_set_records", react.prompt(self.path, react.MAX_STEPS))
+        with patch.object(react, "has_records", return_value=False):
+            self.assertNotIn("set_records", react.prompt(self.path, react.MAX_STEPS))
+            self.assertNotIn("rank_records", react.prompt(self.path, react.MAX_STEPS))
+            self.assertNotIn("rank_records", react.Tools(self.path).names)
 
 
 class NoRoundsTest(unittest.TestCase):

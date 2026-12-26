@@ -599,7 +599,7 @@ class LoopTest(Fixture):
         first, last = react.coverage(self.path)
         self.assertEqual(with_templates, react.SYSTEM.format(budget=f"{react.TOKEN_BUDGET:,}", seconds=react.SQL_SECONDS,
                                                              steps=react.MAX_STEPS, first=first, last=last,
-                                                             **react.round_lines(self.path)))
+                                                             **react.optional_lines(self.path)))
 
     def test_the_prompts_own_facts_about_the_data_are_evidence_for_every_answer(self):  # live: "from 2017 onward"
         first, last = react.coverage(self.path)
@@ -1565,7 +1565,8 @@ class PromptTest(unittest.TestCase):
         self.assertLessEqual(set(self.LEFT_OUT), views)  # each reason names a real view
 
     def test_the_prompt_says_when_to_call_each_template(self):
-        system = react.SYSTEM.replace("{rounds_choice}", react.ROUNDS["rounds_choice"])  # a snapshot that keeps rounds
+        system = react.SYSTEM.replace("{rounds_choice}", react.ROUNDS["rounds_choice"]).replace(
+            "{records_choice}", react.RECORDS["records_choice"])  # a snapshot that keeps rounds and set records
         choosing = system.split("\nChoosing a tool\n")[1].split("\n\n")[0]
         for name in templates.TEMPLATES:
             self.assertRegex(choosing, rf"\n  - [^\n]+: {name}\n", name)

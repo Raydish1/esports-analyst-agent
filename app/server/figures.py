@@ -339,6 +339,18 @@ class Cards:
             place = f"{args['region']} ".upper() if args.get("region") else ""  # as the model wrote it: "na"
             when = f" IN {args['year']}" if args.get("year") else ""
             title = f"MOST OFFICIAL {place}{(mode + ' ') if mode else ''}{what}{when}"
+        elif name == "rank_records":
+            t = table_with(out, "rank", "player", "player_id", "tournaments")
+            by = next((c for c in (t or {}).get("columns", []) if c.startswith("went ")), None)
+            if not by or args.get("player_id"):
+                return None
+            for r in t.get("rows") or []:
+                c = dict(zip(t["columns"], r))
+                rows.append(row(c["rank"], [c["player_id"]], [c["player"]], c[by], f"{c['tournaments']} TOURNAMENTS"))
+            place = f"{args['region']} ".upper() if args.get("region") else ""
+            title = (f"MOST {place}{(mode + ' ') if mode else ''}{by.removeprefix('went ')} FINISHES"
+                     + (f" IN {args['year']}" if args.get("year") else ""))
+            unit = "TIMES"
         elif name == "power_rankings":
             t = table_with(out, "rank", "player", "points", "region")
             if not t:
@@ -622,7 +634,7 @@ class Cards:
             cards.insert(0, board)  # a list answer: the leaderboard first, an event's sets or final after it
         return cards[:MOST]
 
-    LISTS = ("rank_players", "power_rankings", "event_results", "rank_pairs")
+    LISTS = ("rank_players", "rank_records", "power_rankings", "event_results", "rank_pairs")
 
     def board(self, trace):
         """The leaderboard for the turn's last list call that makes one (leaderboard), or None."""

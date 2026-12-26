@@ -703,6 +703,17 @@ def has_rounds(path):
         db.close()
 
 
+@functools.lru_cache(maxsize=None)
+def has_records(path):
+    """Whether the snapshot has each player's set record per tournament (set_records, builds from 2026-12-26; eval-v1
+    doesn't): the prompt's lines on them and rank_records come with them."""
+    db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        return db.execute("SELECT 1 FROM sqlite_master WHERE name = 'set_records'").fetchone() is not None
+    finally:
+        db.close()
+
+
 def connect(path, seconds):
     """A read-only connection to the snapshot, with the views it lacks (add_views), on which no other database can
     be attached, and whose queries stop after `seconds`."""

@@ -2,6 +2,34 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-26: who went 0-2 the most
+
+**What it asked.** Live, three questions about players who went 0-2 (two sets lost, none won, out of the double
+elimination bracket) were answered with sets lost 2-0 or with placements of 33rd or lower. Nothing held a tournament's
+set record, and adding up every set takes about 20 seconds.
+
+**What changed.**
+- The build keeps each player's set record per 1v1 or 2v2 tournament (`set_records`, `ingest/build_records.py`), and
+  `v_set_records` reads it.
+- `rank_records` is new: who finished the most tournaments with one record, such as 0-2 or 1-2, or one player's
+  tournaments with it. "Last place" is read as 0-2, and the tool's note tells the answer to say so.
+- An opponent's DQ counts as a win here (accepted by the user), so that run is 1-2. A Challengermode forfeit doesn't
+  report its winner. It's a free win for a player who also lost two sets, and otherwise it's kept apart.
+- The tool and its prompt lines are offered only on a build with the table, so eval-v1's prompt is unchanged.
+
+**Results.** On the unpublished build 20261226T231951Z, with Gemini's free models, one run each:
+- 210,013 records, 19,002 of them 0-2. The database grows by 23 MB (5%), and the build by 13 seconds. A ranking takes
+  0.2 to 0.6 seconds.
+- In a sample of 3,125 of the 0-2 runs from 2017 on, 1,801 placed last and 1,324 one place above it. None was higher.
+- The visitor's three questions, asked in order, all rank by 0-2: longhaire420 22, Jaxolberry 20, gh0stess 12. So do
+  questions narrowed by mode, year and region, and one player's count is right.
+- "Worst player" is also answered with the most 0-2s, and says so.
+- "Who has the most 2-0 wins" can't be answered: each of its queries ran past 30 seconds. Its queries read views this
+  change didn't touch.
+- 61 result checks and 38 examples pass, and the replay of the 135 final runs flags nothing.
+
+**Decided.** The user asked for it. It reaches the live site with the same data bundle as the "bcx" fix.
+
 ## 2026-12-26: "bcx" means every World Championship
 
 **What it asked.** Live, "most bcx first" was answered with Boomie, Zen and yüz on 2 titles each. "sandstorm?" next got

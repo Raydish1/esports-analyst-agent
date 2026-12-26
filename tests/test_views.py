@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ingest"))
 import build  # noqa: E402
+import build_records  # noqa: E402
 
 A, B, C, D, A2, E, F = 1, 2, 3, 4, 5, 6, 7  # A2 is a second record of A, merged into A
 
@@ -99,6 +100,19 @@ class ViewsTest(unittest.TestCase):
                                    ("e2b", "2v2", 3, A2), ("top8", "1v1", 2, A)])  # no swiss, no Kung Foot, no 9th
         self.assertEqual(self.rows("SELECT event_id, placement FROM v_results WHERE player_id = ? AND competition_key"
                                    " = 'league'", B), [("swiss", 5)])  # the last phase B reached
+
+    def test_a_set_record_covers_every_phase_and_counts_a_dq_as_a_free_win(self):
+        self.db.execute("SAVEPOINT records")
+        self.db.execute(build_records.RECORDS)
+        found = {(p, e): tuple(r) for p, e, *r in self.rows(
+            "SELECT player_id, event_id, wins, losses, sets_won, free_wins, dq_losses FROM v_set_records")}
+        self.db.execute("ROLLBACK TO records")
+        self.assertEqual(found[A, "e1"], (5, 0, 3, 2, 0))  # both of A's records; C's DQ and B's forfeit are free wins
+        self.assertEqual(found[B, "e1"], (1, 2, 1, 0, 1))  # the forfeit isn't a set lost, and the tie is neither
+        self.assertEqual(found[C, "e1"], (0, 1, 0, 0, 1))
+        self.assertEqual(found[A, "top8"], (1, 1, 1, 0, 0))  # the Swiss stage's win, under the last phase
+        self.assertNotIn((A, "swiss"), found)
+        self.assertNotIn((A, "crew"), found)
 
     def test_an_event_with_unreliable_placements_keeps_its_matches_but_not_its_results(self):
         self.assertEqual(self.rows("SELECT COUNT(*) FROM v_results WHERE event_id = 'unreliable'"), [(0,)])

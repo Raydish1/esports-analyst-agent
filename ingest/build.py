@@ -45,6 +45,7 @@ import build_matches
 import build_placements
 import build_players
 import build_rankings
+import build_records
 import checks as checking
 import curation
 import report
@@ -113,6 +114,7 @@ STEPS = [  # (name, function(build)) in the build plan's order; each fills its t
     ("hold-outs", build_events.hold_out_step),
     ("aliases", build_aliases.aliases_step),
     ("merges", build_aliases.merges_step),
+    ("set records", build_records.step),
     ("rankings", build_rankings.step),
 ]
 CHECKS = checking.CHECKS  # functions(build) returning Outcomes

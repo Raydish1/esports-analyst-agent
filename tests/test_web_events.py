@@ -57,6 +57,7 @@ class LabelTest(unittest.TestCase):
         self.assertEqual(label("rank_players", {"by": "wins", "mode": "1v1"}), "Ranking players by tournament wins in 1v1")
         self.assertEqual(label("rank_players", {"placement": 33, "mode": "1v1"}), "Counting who placed 33rd the most in 1v1")
         self.assertEqual(label("win_streaks", {"mode": "2v2"}), "Finding the longest win streaks in 2v2")
+        self.assertEqual(label("rank_records", {"record": "0-2", "mode": "1v1"}), "Counting who went 0-2 the most in 1v1")
 
     def test_names_come_from_any_tool_result(self):
         step = {"tool_calls": [call("resolve_player", {"name": "godlyy"}, GODLY)]}
