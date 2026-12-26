@@ -9,8 +9,17 @@ The next step is to improve the agent from the live site's feedback.
 - **Past Power Rankings** (the user, 2026-12-26). "Was diddy ever PR'd" now gets "I can't tell from this data". The
   answer should also give the evidence for or against it from the player's own results: placements, wins over high
   seeds, losses to players who placed well, and how recent they were, since points last about a year. It must stay
-  evidence, not a claim that they were ranked, which the claim check on past rankings sends back. Another developer may
-  also have a tool that shows ranking history: find it, and check its source and terms before using it.
+  evidence, not a claim that they were ranked, which the claim check on past rankings sends back.
+  - saorax.com/pr has past rankings by event back to 2017, and a documented API (https://api.saorax.com, no key). They're
+    its developer's estimates from start.gg and Challengermode results, not official lists, and it says they aim to be
+    close down to the top 200. It states no terms of use, so ask before the site relies on it.
+  - Its formula: a result's points are (placement + best 3 wins by the loser's seed + first 2 losses by how far the
+    winner went) x the event's weight (Worlds 2) x recency, over the 370 days before. We hold all of those inputs.
+  - Checked on 2026-12-26 with about 30 requests, against our official snapshot of 2026-11-17, NA and EU in both modes,
+    players matched by name (573): the median gap is 0 to 1 places down to 100th, and 2 to 9 places from 101st to 200th.
+    How close it is for older dates can't be checked, because no official list from then is at hand.
+  - It estimates diddy at 196th to 206th in EU 1v1 from July to November 2022. Its players carry our player_id
+    (`bmg_esports_id`).
 - "Was 129th enough to get a pr" takes the ranking's 129th place for a tournament's.
 - "Which player has the most sets won in a row" is answered with the longest runs to a win. No tool counts sets won in a
   row across events.
