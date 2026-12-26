@@ -215,6 +215,8 @@ class UnaskedIdsTest(Fixture):
     def test_an_id_beside_its_players_name_is_taken_out_unless_asked_for_or_needed(self):
         out, removed = react.unasked_ids("1. **Raydish (11)** vs **tike36 (14)**: 3 sets", "biggest rivalry", self.resolver)
         self.assertEqual((out, removed), ("1. **Raydish** vs **tike36**: 3 sets", [11, 14]))  # live, finding 31
+        self.assertEqual(react.unasked_ids("**Raydish** (player ID 11) and **tike36** (ID: 14)", "q", self.resolver)[0],
+                         "**Raydish** and **tike36**")  # live, 2026-12-25: capitals went unread
         kept = "1. **Raydish (11)** vs **tike36 (14)**: 3 sets"
         self.assertEqual(react.unasked_ids(kept, "what are their player ids", self.resolver), (kept, []))
         self.assertEqual(react.unasked_ids("BCX (2023) had 3 sets.", "q", self.resolver)[1], [])  # no player's name

@@ -21,6 +21,11 @@ Three more kinds since 2026-11-21 (round five):
   was "Raydish dominates the head-to-head" (finding 35). Not checked when the question uses such a word itself ("the
   most dominant win" is a defined measure, and "dominant" isn't one of the words).
 
+One more since 2026-12-26: a past ranking. The data holds one date's Power Rankings, so no answer can say that someone
+was ranked before it, never was, or for how long. Live, a player missing from it had "never been ranked", and once the
+tool said it holds no history, an answer still invented a "historical PR standing" that "confirms" one. A sentence that
+says it can't be told is no claim. A yes or no that opens the answer to such a question is one, whatever follows it.
+
 And two about the answer's writing (M5, round five): tool talk, a call or a tool the answer names
 ("`player_results(player_id=147522)`"), which live listed a reply's calls in backticks (finding 32); and an order
 said to be requested when the question asked for none ("most recent first ... as requested", finding 35).
@@ -80,6 +85,24 @@ ASKS_STRONG = re.compile(r"\b(?:dominan\w*|dominat\w*|crush\w*|destroy\w*|one-si
 # overall record isn't the yardstick for a characterization of it
 PART = re.compile(r"\b(?:early|earlier|recent|recently|lately|last|latest|first|later|since|before|after)\b|\b(?:19|20)\d\d\b",
                   re.I)
+RANKING_WORD = r"(?:pr|p\.r\.|power[ -]rank(?:ed|ings?)?)"
+PAST_RANKING = [re.compile(p, FLAGS) for p in [
+    r"\b(?:has|have|had|was|were)\s+(?:never|once|previously|formerly|historically)\s+(?:been\s+)?(?:\w+\s+){0,2}?"
+    r"(?:ranked|pr['’:]?e?d|on\s+the\s+(?:official\s+)?" + RANKING_WORD + r")\b",
+    r"\b(?:has|have|had)\s+(?:ever\s+)?been\s+(?:\w+\s+){0,2}?(?:ranked|pr['’:]?e?d|on\s+the\s+(?:official\s+)?"
+    + RANKING_WORD + r")\b",
+    r"\b(?:held|achieved|attained|earned|reached|received|never\s+(?:made|reached|had))\s+(?:\w+\s+){0,3}?"
+    + RANKING_WORD + r"\b",
+    r"\b(?:historical|past|previous|former)\s+(?:official\s+)?" + RANKING_WORD + r"\b",
+]]
+# What makes a sentence about past rankings no claim: it says the data doesn't hold them
+CANT_TELL = re.compile(r"\b(?:can(?:no|['’])t|cannot|could\s*n[o'’]t|unable|unknown|impossible|whether|if|unclear|only|no\s+"
+                       r"(?:way|record|data|information|past|historical|earlier|previous)|(?:not|n['’]t)\s+(?:\w+\s+){0,3}?"
+                       r"(?:in|hold|have|contain|include|store|stored|record|recorded|available|keep|show|say|tell|mean))\b",
+                       re.I)
+ASKS_PAST_RANKING = re.compile(r"(?=.*(?:\bpr\b|\bpr\s?['’:]?e?d\b|\bpr\s?#?1\b|\bpower[ -]rank|\branked\b))"
+                               r"(?=.*(?:\bever\b|\bused\s+to\b|\bhow\s+long\b|\bonce\b|\bpreviously\b|\bbefore\b))", re.I | re.S)
+YES_OR_NO = re.compile(r"[\s*_]*(?:yes|no|yep|yeah|nope)\b[\s*_]*[,.:;!—–-]", re.I)
 SILENT = {"referral", "relaxed", "unasked", "draft"}  # kinds that state nothing: left out with no line saying so
 # A reply to a check written as a correction of the draft the check sent back, which the user never saw (finding 34)
 DRAFT_LABEL = re.compile(r"^[ \t>#*_]*(?:corrected|revised|updated|final|amended)\s+(?:answer|response|reply)[*_]*\s*:?[*_]*"
@@ -158,6 +181,21 @@ def characterizations(answer, question):
         return bool(PART.search(answer[a:b]))
     return [c for c in found([("characterization", CHARACTERIZATIONS)], answer)
             if not NEGATION.search(answer[max(0, c.start - 40):c.start]) and not part(c)]
+
+
+def past_rankings(answer, question):
+    """The answer's claims about Power Rankings before the data's one date, a sentence that says they can't be told left
+    out, and a yes or no opening the answer to a question about the past."""
+    out = []
+    opening = YES_OR_NO.match(answer) if ASKS_PAST_RANKING.search(question) else None
+    for a, b in units(answer):
+        said = answer[a:b]
+        if opening and a < opening.end() and b > opening.start():
+            out.append(Claim("ranking", said, a, b, ()))
+        elif not CANT_TELL.search(said):
+            m = next(filter(None, (p.search(said) for p in PAST_RANKING)), None)
+            out += [Claim("ranking", m[0], a + m.start(), a + m.end(), ())] if m else []
+    return out
 
 
 def tool_talk(answer):

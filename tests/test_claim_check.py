@@ -96,6 +96,21 @@ class WritingTest(unittest.TestCase):
                          ["as requested"])
         self.assertEqual(claim_check.unasked(said, "list them newest first"), [])
 
+    def test_a_past_ranking_is_a_claim_unless_it_says_it_cant_be_told(self):
+        ever = "has there ever been a pr:ed player with the name diddy"
+        for said in ("Diddy has never been ranked in the official Power Rankings.",
+                     "Career earnings confirm they held an official Power Rankings standing in the past.",
+                     "The metrics list their historical PR."):  # live, 2026-12-25 and 26
+            self.assertEqual([c.kind for c in claim_check.past_rankings(said, "what is diddy's pr")], ["ranking"], said)
+        yes = "Yes, there has been a player named diddy. Whether they were ever ranked can't be told."
+        self.assertEqual(texts(claim_check.past_rankings(yes, ever)), ["Yes, there has been a player named diddy."])
+        for said in ("I can't tell from this data whether diddy has ever been ranked.",
+                     "The data holds no past Power Rankings, so how long they were #1 isn't recorded.",
+                     "Raydish is ranked 6th in the NA Power Rankings as of 2026-11-17.",
+                     "Boomie has never won Worlds in 1v1.", "Past rankings aren't in the data."):
+            self.assertEqual(claim_check.past_rankings(said, ever), [], said)
+        self.assertEqual(claim_check.past_rankings("Yes, Raydish is ranked 6th in 1v1.", "is raydish pr'd"), [])
+
 
 class DraftTest(unittest.TestCase):
     def test_draft_talk_loses_its_clause_or_its_sentence_and_a_correction_label_goes(self):

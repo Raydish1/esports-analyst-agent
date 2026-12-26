@@ -1217,7 +1217,7 @@ def is_page_note(message):
 
 
 ASKS_IDS = re.compile(r"\b(?:ids?|player[ _]?ids?)\b", re.I)
-WRITTEN_ID = re.compile(r"[ \t]*\((?:player[ _]?id[:\s]*|id[:\s]*)?(-?\d{2,7})\)")
+WRITTEN_ID = re.compile(r"[ \t]*\((?:player[ _]?id[:\s]*|id[:\s]*)?(-?\d{2,7})\)", re.I)
 
 
 def unasked_ids(answer, question, resolver):
@@ -1253,6 +1253,7 @@ def claimed_wrong(found):
     slots = [repr(short(c.text, 80)) for c in found if c.kind == "placeholder"]
     relaxations = [repr(short(c.text, 80)) for c in found if c.kind == "relaxed"]
     strong = [repr(short(c.text, 80)) for c in found if c.kind == "characterization"]
+    rankings = [repr(short(c.text, 80)) for c in found if c.kind == "ranking"]
     tools = [repr(short(c.text.strip(), 60)) for c in found if c.kind == "tool"]
     orders = [repr(short(c.text, 60)) for c in found if c.kind == "unasked"]
     if referrals:
@@ -1271,6 +1272,10 @@ def claimed_wrong(found):
     if strong:
         parts.append(f"it characterizes a result ({listed(strong)}) beyond what its record says: give the record by"
                      " its numbers, without words like 'dominates'")
+    if rankings:
+        parts.append(f"it says something of past Power Rankings ({listed(rankings)}), and the data holds one date's, so it"
+                     " can't show whether anyone was ranked before then, when, or for how long. Open with \"I can't tell"
+                     " from this data\", not with yes or no, then say what the one date shows")
     if tools:
         parts.append(f"it names the tools or calls it used ({listed(tools)}): the user sees the answer, not the steps,"
                      " so leave them out")
@@ -1894,7 +1899,7 @@ class Conversation:
         say an answer was wrong; and, after a last query that found no rows (emptied), its claims to have removed a
         condition."""
         found = claim_check.referrals(answer) + claim_check.placeholders(answer) + claim_check.tool_talk(answer)
-        found += claim_check.unasked(answer, question)
+        found += claim_check.unasked(answer, question) + claim_check.past_rankings(answer, question)
         window = self.view.window  # a characterization goes back only when the record behind it is close
         found += [c for c in claim_check.characterizations(answer, question) if window.lopsided(answer, c) is False]
         if not disputed:
