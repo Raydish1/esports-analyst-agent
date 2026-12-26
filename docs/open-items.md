@@ -18,6 +18,10 @@ The next step is to improve the agent from the live site's feedback.
   - Checked on 2026-12-26 with about 30 requests, against our official snapshot of 2026-11-17, NA and EU in both modes,
     players matched by name (573): the median gap is 0 to 1 places down to 100th, and 2 to 9 places from 101st to 200th.
     How close it is for older dates can't be checked, because no official list from then is at hand.
+  - The Brawlhalla Midseason Championship of June 2022 (1v1 and 2v2, invitational) gave no ranking points (the user,
+    2026-12-26). The site counts it at x1.5, so its estimates from 2022-06-10 to mid-June 2023 are off until its
+    developer fixes that, as he told the user he will. Leave the event out of our own calculation. Whether the three
+    other invitationals it counts did (Parsec 2021, Mammoth 2021, SteelSeries 2022) is a question for the user.
   - It estimates diddy at 196th to 206th in EU 1v1 from July to November 2022. Its players carry our player_id
     (`bmg_esports_id`).
 - "Was 129th enough to get a pr" takes the ranking's 129th place for a tournament's.
