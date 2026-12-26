@@ -20,8 +20,13 @@ The next step is to improve the agent from the live site's feedback.
     How close it is for older dates can't be checked, because no official list from then is at hand.
   - The Brawlhalla Midseason Championship of June 2022 (1v1 and 2v2, invitational) gave no ranking points (the user,
     2026-12-26). The site counts it at x1.5, so its estimates from 2022-06-10 to mid-June 2023 are off until its
-    developer fixes that, as he told the user he will. Leave the event out of our own calculation. Whether the three
-    other invitationals it counts did (Parsec 2021, Mammoth 2021, SteelSeries 2022) is a question for the user.
+    developer fixes that, as he told the user he will. Leave the event out of our own calculation.
+  - The BCX 2021 Last Chance Qualifiers shouldn't count either (the user, 2026-12-26): the best players had already
+    qualified, so couldn't play. The site counts them, at x2. The SteelSeries Invitational 2022 probably didn't count (the
+    user thinks so). Not known: Parsec and Mammoth Invitational 2021, Mammoth Arcadian 2021, and the 2020 Last Chance
+    Qualifiers.
+  - Without the Midseason, the SteelSeries and the 2021 qualifiers, its API puts diddy at 187th, not 202nd, in EU 1v1 at
+    the Summer Championship 2022. Its rankings take a list of events (`eventIds`), so any such change can be tried there.
   - It estimates diddy at 196th to 206th in EU 1v1 from July to November 2022. Its players carry our player_id
     (`bmg_esports_id`).
 - "Was 129th enough to get a pr" takes the ranking's 129th place for a tournament's.
