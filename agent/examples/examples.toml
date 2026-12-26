@@ -575,10 +575,10 @@ call = 'win_streaks(mode="2v2", top=1)'
 call_note = "win_streaks counts events won in a row, with the first and last win and the result that ended the streak. Partners each have a row: name them as a pair. rank_players by wins counts all wins, which is another question."
 sql = '''
 WITH marked AS (
-  SELECT player_id, placement, start_date,
-         SUM(placement <> 1) OVER (PARTITION BY player_id ORDER BY start_date, start_time, event_id) AS streak
+  SELECT player_id, placement, start_date, SUM(placement <> 1) OVER in_order AS streak
   FROM v_results
-  WHERE mode = '2v2' AND player_id IN (SELECT player_id FROM v_official_wins)),
+  WHERE mode = '2v2' AND player_id IN (SELECT player_id FROM v_official_wins)
+  WINDOW in_order AS (PARTITION BY player_id ORDER BY start_date, start_time, event_id)),
 streaks AS (
   SELECT player_id, COUNT(*) AS wins, MIN(start_date) AS first_win, MAX(start_date) AS last_win
   FROM marked WHERE placement = 1 GROUP BY player_id, streak)
