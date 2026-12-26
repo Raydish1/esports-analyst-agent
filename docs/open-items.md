@@ -15,6 +15,10 @@ The next step is to improve the agent from the live site's feedback.
     close down to the top 200. It states no terms of use, so ask before the site relies on it.
   - Its formula: a result's points are (placement + best 3 wins by the loser's seed + first 2 losses by how far the
     winner went) x the event's weight (Worlds 2) x recency, over the 370 days before. We hold all of those inputs.
+  - Its docs give the recency only roughly, but the API returns each result's multiplier. From 80 of them (2026-12-26):
+    recency = 1 / (1 + exp((days - 182.35) / 36.5491624)) + 0.006765, where days is the event's age at the newest event
+    counted. It fits 72 to 10 decimals. Seven at whole-day ages fit 182.5 and 36.5 instead, with 1 at day 0, and one is
+    0.001 off. That's the site's decay, not a published official one.
   - Checked on 2026-12-26 with about 30 requests, against our official snapshot of 2026-11-17, NA and EU in both modes,
     players matched by name (573): the median gap is 0 to 1 places down to 100th, and 2 to 9 places from 101st to 200th.
     How close it is for older dates can't be checked, because no official list from then is at hand.
@@ -23,8 +27,8 @@ The next step is to improve the agent from the live site's feedback.
     developer fixes that, as he told the user he will. Leave the event out of our own calculation.
   - The BCX 2021 Last Chance Qualifiers shouldn't count either (the user, 2026-12-26): the best players had already
     qualified, so couldn't play. The site counts them, at x2. The SteelSeries Invitational 2022 probably didn't count (the
-    user thinks so). Not known: Parsec and Mammoth Invitational 2021, Mammoth Arcadian 2021, and the 2020 Last Chance
-    Qualifiers.
+    user thinks so). The 2020 Last Chance Qualifiers probably didn't either (the user). Not known: Parsec and Mammoth
+    Invitational 2021, and Mammoth Arcadian 2021.
   - Without the Midseason, the SteelSeries and the 2021 qualifiers, its API puts diddy at 187th, not 202nd, in EU 1v1 at
     the Summer Championship 2022. Its rankings take a list of events (`eventIds`), so any such change can be tried there.
   - It estimates diddy at 196th to 206th in EU 1v1 from July to November 2022. Its players carry our player_id
