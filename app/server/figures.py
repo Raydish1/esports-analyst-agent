@@ -341,14 +341,14 @@ class Cards:
             title = f"MOST OFFICIAL {place}{(mode + ' ') if mode else ''}{what}{when}"
         elif name == "rank_records":
             t = table_with(out, "rank", "player", "player_id", "tournaments")
-            by = next((c for c in (t or {}).get("columns", []) if c.startswith("went ")), None)
+            by = next((c for c in (t or {}).get("columns", []) if c.startswith("went ") or c == "finished last"), None)
             if not by or args.get("player_id"):
                 return None
             for r in t.get("rows") or []:
                 c = dict(zip(t["columns"], r))
                 rows.append(row(c["rank"], [c["player_id"]], [c["player"]], c[by], f"{c['tournaments']} TOURNAMENTS"))
             place = regions_said(args.get("region"))
-            title = (f"MOST {place}{(mode + ' ') if mode else ''}{by.removeprefix('went ')} FINISHES"
+            title = (f"MOST {place}{(mode + ' ') if mode else ''}{'LAST-PLACE' if by == 'finished last' else by.removeprefix('went ')} FINISHES"
                      + (f" IN {args['year']}" if args.get("year") else ""))
             unit = "TIMES"
         elif name == "longest_spans":

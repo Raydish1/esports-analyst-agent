@@ -60,6 +60,7 @@ class LabelTest(unittest.TestCase):
         self.assertEqual(label("longest_spans", {"region": "na,eu"}), "Finding who has been getting top 3s the longest in NA, EU")
         self.assertEqual(label("longest_spans", {"player_id": 142100, "by": "wins"}, self.NAMES), "Finding how long megD has been winning")
         self.assertEqual(label("rank_records", {"record": "0-2", "mode": "1v1"}), "Counting who went 0-2 the most in 1v1")
+        self.assertEqual(label("rank_records", {"record": "last"}), "Counting who finished last the most")
 
     def test_names_come_from_any_tool_result(self):
         step = {"tool_calls": [call("resolve_player", {"name": "godlyy"}, GODLY)]}

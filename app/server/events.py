@@ -129,7 +129,9 @@ def tool_label(name, arguments, names=None):
         return f"Ranking players by {RANK_BY.get(arguments.get('by'), 'results')}{scope(arguments)}"
     if name == "rank_records":
         record = str(arguments.get("record") or "that record")
-        whose = f"{who('player_id')}'s {record} finishes" if arguments.get("player_id") else f"who went {record} the most"
+        last = "last" in record.casefold()
+        whose = (f"{who('player_id')}'s {'last-place' if last else record} finishes" if arguments.get("player_id")
+                 else f"who {'finished last' if last else f'went {record}'} the most")
         return f"{'Finding' if arguments.get('player_id') else 'Counting'} {whose}{scope(arguments)}"
     if name == "longest_spans":
         did = {"wins": "winning", "medals": "getting top 3s"}.get(

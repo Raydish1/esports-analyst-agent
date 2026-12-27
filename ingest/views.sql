@@ -425,21 +425,20 @@ JOIN matches m ON m.match_id = r.match_id
 WHERE m.bracket_side IS NOT NULL;
 
 CREATE VIEW v_set_records AS
--- One row per player (canonical) per 1v1 or 2v2 tournament they played a set at, with their set record there, as its
--- bracket shows it: a tournament in phases is one row. Crew battles and side formats are left out.
---   * wins and losses are the record: 0-2 is wins = 0 AND losses = 2, out of a double elimination bracket without
---     winning a set (decided 2026-12-26). It's the worst a player who plays on can do, so "finished last" is counted
---     by it too, though a player with a bye, or with no-shows below them, places a step above the last place.
---   * wins = sets_won + free_wins. A free win is an opponent's DQ or forfeit: it isn't a set won in any other count,
---     but it moved the player on, so a run with one isn't 0-2.
---   * losses are sets lost in play. A player who was disqualified has dq_losses > 0: 0-1 and a DQ isn't 0-2.
+-- One row per player (canonical) per 1v1 or 2v2 tournament they played a set at, with the sets they won and lost
+-- there: a tournament in phases is one row. Crew battles and side formats are left out.
+--   * sets_won and losses are the record, over the sets played: 0-2 is sets_won = 0 AND losses = 2. A DQ or a forfeit
+--     isn't a played set, so it's in neither (decided 2026-12-27).
+--   * free_wins counts the opponents' DQs and forfeits, which moved the player on without a set. "Finished last" is 0-2
+--     with free_wins = 0: out of a double elimination bracket without getting through a round. A player with a bye, or
+--     with no-shows below them, still places a step above the last place.
+--   * dq_losses counts the sets a player was disqualified from. 0-1 and a DQ isn't 0-2.
 --   * A Challengermode forfeit whose winner isn't reported is a free win for a player who lost two sets: a second loss
---     ends the run, so the forfeit wasn't one. For anyone else unknown_forfeits counts it, and wins doesn't.
+--     ends the run, so the forfeit wasn't one. For anyone else unknown_forfeits counts it.
 --   * In 2v2 both partners have a row.
 SELECT s.player_id, s.event_id, v.competition_key, v.tournament_name, v.event_name, v.year, v.start_date, v.start_time,
        s.mode, v.format, v.is_official,
-       s.sets_won + s.free_wins + CASE WHEN s.sets_lost >= 2 THEN s.unknown_forfeits ELSE 0 END AS wins,
-       s.sets_lost AS losses, s.sets_won,
+       s.sets_won, s.sets_lost AS losses,
        s.free_wins + CASE WHEN s.sets_lost >= 2 THEN s.unknown_forfeits ELSE 0 END AS free_wins,
        s.dq_losses, CASE WHEN s.sets_lost >= 2 THEN 0 ELSE s.unknown_forfeits END AS unknown_forfeits
 FROM set_records s

@@ -633,13 +633,20 @@ class RankRecordsTest(Fixture):
         db.close()
         cls.tools = react.Tools(cls.path)
 
-    def test_a_run_with_a_free_win_isnt_0_2_and_ties_share_a_place(self):
-        out = self.call("rank_records", record="0-2")
-        self.assertEqual(self.rows(out, "players ranked"), [[1, "D", D, 2, 5, 1, 1], [2, "C", C, 1, 5, 0, 1]])
-        self.assertEqual(self.rows(self.call("rank_records", record="0-2", mode="1v1"), "players ranked"), [[1, "D", D, 1, 3]])
-        tied = self.call("rank_records", record="1-2", mode="1v1", year=2021)
-        self.assertEqual([r[:4] for r in self.rows(tied, "players ranked")], [[1, "E", E, 1], [1, "F", F, 1]])
+    def test_an_opponents_dq_isnt_a_set_won_and_ties_share_a_place(self):
+        tied = self.call("rank_records", record="0-2", mode="1v1", year=2021)
+        self.assertEqual([r[:4] for r in self.rows(tied, "players ranked")], [[1, "D", D, 1], [1, "E", E, 1], [1, "F", F, 1]])
         self.assertIn("Players on the same rank are tied: give them the same place.", tied["notes"])
+        self.assertIn("No player went 1-2 here (official events, 1v1, in 2021).",
+                      self.call("rank_records", record="1-2", mode="1v1", year=2021)["notes"])
+
+    def test_last_place_is_0_2_without_getting_through_a_round_by_a_dq(self):
+        out = self.call("rank_records", record="last")
+        self.assertEqual(self.rows(out, "players ranked"), [[1, "D", D, 2, 5, 1, 1], [2, "C", C, 1, 5, 0, 1]])
+        self.assertEqual(self.rows(self.call("rank_records", record="last place", mode="1v1"), "players ranked"),
+                         [[1, "D", D, 1, 3]])
+        self.assertIn("E never finished last here (official events, 1v1).",
+                      self.call("rank_records", record="last", player_id=E, mode="1v1")["notes"])
 
     def test_a_record_reads_as_a_model_may_write_it(self):
         for written in ("0-2", "0 2", "0 wins 2 loses", "0W-2L", "0 wins, 2 losses", "last place"):

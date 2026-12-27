@@ -1511,17 +1511,18 @@ def longest_spans(query, tools, by="medals", top=5, mode=None, player_id=None, m
 
 # rank_records
 
-LAST = {"last", "last place", "dead last", "winless"}  # out of a double elimination bracket without a win: 0-2
+LAST = {"last", "last place", "dead last", "finished last"}
 
 
 def one_record(value):
-    """A record argument as (wins, losses), as a model may write it: '0-2', '0 2', '0 wins 2 losses', 'last place'."""
+    """A record argument as (wins, losses), as a model may write it: '0-2', '0 2', '0 wins 2 losses'; or None for last
+    place, which is 0-2 without a free win."""
     text = " ".join(str(value).split()).casefold()
     if text in LAST:
-        return 0, 2
+        return None
     found = re.fullmatch(r"(\d{1,2})\s*(?:w|wins?)?\s*(?:-|–|:|,|and|\s)\s*(\d{1,2})\s*(?:l|loss(?:es)?|loses?)?", text)
     if not found:
-        raise Refused(f"record is a tournament's sets won and lost, such as '0-2' or '1-2', not {value!r}")
+        raise Refused(f"record is a tournament's sets won and lost, such as '0-2' or '1-2', or 'last', not {value!r}")
     return int(found[1]), int(found[2])
 
 
@@ -1529,9 +1530,12 @@ def rank_records(query, tools, record=None, top=5, mode=None, player_id=None, ye
                  region=None, event=None):
     """The players who finished the most tournaments with one set record (v_set_records), such as 0-2; with player_id,
     that player's tournaments with it. Live, "players with the most 0-2" was answered with sets lost 2-0, and "finished a
-    tournament with 0 wins 2 loses" with placements of 33rd or lower (2026-12-26)."""
-    won, lost = one_record(record)
-    record, top, mode = f"{won}-{lost}", whole(top, "top"), None if mode is None else one_mode(mode)
+    tournament with 0 wins 2 loses" with placements of 33rd or lower (2026-12-26). It counts played sets: an opponent's DQ
+    is no win. Only last place asks that no DQ let them through either (2026-12-27)."""
+    asked = one_record(record)
+    won, lost = asked or (0, 2)
+    record, did = (f"{won}-{lost}", f"went {won}-{lost}") if asked else ("last", "finished last")
+    top, mode = whole(top, "top"), None if mode is None else one_mode(mode)
     narrow = narrowing(tools, year, since, until, event, region)
     found = narrow.found
     if found and not found.usable:
@@ -1539,9 +1543,9 @@ def rank_records(query, tools, record=None, top=5, mode=None, player_id=None, ye
     player, name, given = person(tools, player_id) if player_id is not None else (None, None, None)
     where, scope = conditions(mode, narrow)
     where = [f"r.player_id = {player}"] * bool(player) + where
-    hit = f"r.wins = {won} AND r.losses = {lost}"
+    hit = f"r.sets_won = {won} AND r.losses = {lost}" + ("" if asked else " AND r.free_wins = 0")
     kept = f" WHERE {' AND '.join(where)}" if where else ""
-    counts = {f"went {record}": f"SUM({hit})", "tournaments": "COUNT(*)"}
+    counts = {did: f"SUM({hit})", "tournaments": "COUNT(*)"}
     if not mode:
         counts |= {f"{record} in 1v1": f"SUM({hit} AND r.mode = '1v1')", f"{record} in 2v2": f"SUM({hit} AND r.mode = '2v2')"}
     rows = query.rows(
@@ -1556,28 +1560,31 @@ def rank_records(query, tools, record=None, top=5, mode=None, player_id=None, ye
     notes = (found.notes + status_notes(query, found.events) if found else []) + narrow.notes
     if given != player:
         notes.append(merged(given, player, name))
-    notes.append(f"{record} is a player's sets won and lost at one tournament, as its bracket shows them: a win because the"
-                 " opponent was disqualified counts as a win here, and a player who was disqualified isn't counted as having"
-                 " lost that set. Crew battles are left out."
-                 + (" 0-2 is out of a double elimination bracket without winning a set. If the question says last"
-                    " place, say that it was counted as going 0-2: no-shows can place lower." if (won, lost) == (0, 2) else ""))
+    if asked:
+        notes.append(f"{record} is the sets a player played, won and lost, at one tournament. A DQ or a forfeit isn't a played"
+                     " set, so neither side's record has it. Crew battles are left out."
+                     + (" Some of these players got through a round by an opponent's DQ, so 0-2 isn't always last place: for"
+                        " that, record='last'." if asked == (0, 2) else ""))
+    else:
+        notes.append("Finishing last is counted as going 0-2 (two sets lost, none won) without getting through a round by an"
+                     " opponent's DQ either. Say so: no-shows can place lower. Crew battles are left out.")
     if left:
         notes.append(f"Past {RANKED_AT_MOST} rows a tie isn't split, so these players are counted but not listed: "
-                     + joined([f"{len(g)} tied at rank {g[0][0]} who went {record} {g[0][3]} time{'s' * (g[0][3] != 1)} each"
+                     + joined([f"{len(g)} tied at rank {g[0][0]} who {did} {g[0][3]} time{'s' * (g[0][3] != 1)} each"
                                for g in left[:3]]) + ". Say how many there are.")
     if len({row[0] for row in listed}) < len(listed):
         notes.append("Players on the same rank are tied: give them the same place.")
     if not mode and listed:
         notes.append("A tournament's 1v1 and 2v2 are separate events, and each counts. Say so.")
     if not rows:
-        notes.append(f"{name or 'No player'} {'never went' if player else 'went'} {record} here ({scope}).")
-    tables = [table(f"{name}'s count" if player else f"players ranked by the tournaments they went {record} at, everyone"
+        notes.append(f"{name or 'No player'} {'never ' * bool(player)}{did} here ({scope}).")
+    tables = [table(f"{name}'s count" if player else f"players ranked by the tournaments they {did} at, everyone"
                     f" ranked {ordinal(top)} or better", ["rank", "player", "player_id", *counts],
                     [[None, *r[1:]] if player else r for r in listed]) if listed else None]
     if player and listed:
         at = query.rows(f"SELECT r.tournament_name, r.event_name, r.start_date, r.mode FROM v_set_records r{kept} AND {hit}"
                         " ORDER BY r.start_date DESC, r.start_time DESC")
-        tables.append(table(f"the tournaments {name} went {record} at, newest first", ["event", "date", "mode"],
+        tables.append(table(f"the tournaments {name} {did} at, newest first", ["event", "date", "mode"],
                             [[event_name(t, e), d, m] for t, e, d, m in at], optional=True))
     return observation("rank_records", scope, notes, tables, query.ran,
                        player=player and {"player_id": player, "name": name}, event=found and found.about)
@@ -2275,14 +2282,14 @@ TEMPLATES = {t.name: t for t in (
         (), losers_runs, needs_rounds=True),
     Template(
         "rank_records",
-        "Players ranked by how many tournaments they finished with one set record, such as 0-2: no set won, two lost and out"
-        " of the double elimination bracket. Every tie is included, with how many tournaments each player played. With"
+        "Players ranked by how many tournaments they finished with one set record, such as 0-2: no set won and"
+        " two lost, DQs not counted as sets. Every tie is included, with how many tournaments each player played. With"
         " player_id, that player's count and the tournaments. Use it for who went 0-2 (or 1-2, 2-2...) the most, who lost"
         " both their sets or finished last the most, how often a player went 0-2, or who went 0-2 at an event, narrowed to"
         " a mode, a year, a time window, a region or an event when the question is. It counts tournaments, not sets lost"
         " 2-0 in games.",
         {"record": {"type": "string", "description": "sets won and lost at the tournament: '0-2' for no win and two"
-                                                     " losses, which last place means too"},
+                                                     " losses; or 'last' for finishing last"},
          "top": {"type": "integer", "description": "how many ranks to return: 5 (the default)"},
          "mode": {"type": "string", "enum": ["1v1", "2v2"], "description": "one mode only; leave out for both"},
          "player_id": {"type": "integer", "description": "one player's: their player_id, from resolve_player"},

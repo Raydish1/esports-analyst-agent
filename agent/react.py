@@ -516,9 +516,10 @@ RECORDS = {
     "records_choice": ("\n  - who went 0-2 (or another set record) or finished last the most, or how often a player did:"
                        " rank_records"),
     "records_view": (
-        "\n- v_set_records(player_id, event_id, competition_key, tournament_name, event_name, year, start_date, mode, wins,"
-        " losses):\n  one row per player per 1v1 or 2v2 tournament, with the sets they won and lost there. wins includes an"
-        " opponent's DQ.\n  0-2 is wins = 0 AND losses = 2.")}
+        "\n- v_set_records(player_id, event_id, competition_key, tournament_name, event_name, year, start_date, mode,"
+        " sets_won, losses,\n  free_wins): one row per player per 1v1 or 2v2 tournament, with the sets they won and lost there."
+        " 0-2 is sets_won = 0 AND\n  losses = 2. free_wins, rounds passed by an opponent's DQ, aren't sets won; finishing last is"
+        " 0-2 with free_wins = 0.")}
 
 
 def optional_lines(path):

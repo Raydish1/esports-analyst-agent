@@ -499,7 +499,8 @@ The user then approved the two proposals that followed (in the log):
 - **Wins in a row** (M2). `win_streaks` counts consecutive 1st places among all of a player's results in one mode. Only
   another placement ends a streak.
 - **A tournament's set record** (M2). `rank_records` counts who went 0-2, or another record, from `v_set_records`. It
-  reads "last place" as 0-2, and its note makes the answer say so.
+  counts played sets only, so an opponent's DQ is no win. "Last place" is a record of its own (`record="last"`): 0-2 with
+  no round passed by a DQ, and its note makes the answer say so.
 - **No-shows** (M2, M3). `player_results` marks the placements of a player who never played a set (`v_no_shows`), and
   `played_only` leaves them out. `claim_check.unfiltered_dqs` sends back "excluding DQs" when no lookup did that.
 - **Regions** (M2). `region` takes one or several, and `v_event_regions` gives `run_sql` each event's region. A query that

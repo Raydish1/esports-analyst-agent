@@ -28,5 +28,5 @@ SELECT player_id, event_id, mode, won, lost, free, dq, unknown FROM (
 
 def step(build):
     build.db.execute(RECORDS)
-    rows, winless = build.db.execute("SELECT COUNT(*), SUM(wins = 0 AND losses = 2) FROM v_set_records").fetchone()
+    rows, winless = build.db.execute("SELECT COUNT(*), SUM(sets_won = 0 AND losses = 2) FROM v_set_records").fetchone()
     build.log(f"  {rows} set records, {winless or 0} of them 0-2")

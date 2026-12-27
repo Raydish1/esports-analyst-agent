@@ -101,16 +101,16 @@ class ViewsTest(unittest.TestCase):
         self.assertEqual(self.rows("SELECT event_id, placement FROM v_results WHERE player_id = ? AND competition_key"
                                    " = 'league'", B), [("swiss", 5)])  # the last phase B reached
 
-    def test_a_set_record_covers_every_phase_and_counts_a_dq_as_a_free_win(self):
+    def test_a_set_record_covers_every_phase_and_keeps_dqs_apart_from_the_sets(self):
         self.db.execute("SAVEPOINT records")
         self.db.execute(build_records.RECORDS)
         found = {(p, e): tuple(r) for p, e, *r in self.rows(
-            "SELECT player_id, event_id, wins, losses, sets_won, free_wins, dq_losses FROM v_set_records")}
+            "SELECT player_id, event_id, sets_won, losses, free_wins, dq_losses FROM v_set_records")}
         self.db.execute("ROLLBACK TO records")
-        self.assertEqual(found[A, "e1"], (5, 0, 3, 2, 0))  # both of A's records; C's DQ and B's forfeit are free wins
-        self.assertEqual(found[B, "e1"], (1, 2, 1, 0, 1))  # the forfeit isn't a set lost, and the tie is neither
-        self.assertEqual(found[C, "e1"], (0, 1, 0, 0, 1))
-        self.assertEqual(found[A, "top8"], (1, 1, 1, 0, 0))  # the Swiss stage's win, under the last phase
+        self.assertEqual(found[A, "e1"], (3, 0, 2, 0))  # both of A's records; C's DQ and B's forfeit are free wins
+        self.assertEqual(found[B, "e1"], (1, 2, 0, 1))  # the forfeit isn't a set lost, and the tie is neither
+        self.assertEqual(found[C, "e1"], (0, 1, 0, 1))
+        self.assertEqual(found[A, "top8"], (1, 1, 0, 0))  # the Swiss stage's win, under the last phase
         self.assertNotIn((A, "swiss"), found)
         self.assertNotIn((A, "crew"), found)
 
