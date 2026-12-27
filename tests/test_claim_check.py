@@ -125,5 +125,26 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(claim_check.without_draft_label("**Corrected Answer:**\nZivai leads, 5-2."), "Zivai leads, 5-2.")
 
 
+class UnfilteredDqsTest(unittest.TestCase):
+    PLACED = ("run_sql", {"query": "SELECT placement FROM v_results WHERE player_id = 1 AND placement > 32"})
+
+    def flagged(self, answer, *lookups, in_view=""):
+        return texts(claim_check.unfiltered_dqs(answer, lookups, in_view))
+
+    def test_an_answer_that_leaves_dqs_out_needs_a_lookup_that_did(self):
+        for said in ("excluding DQs", "not counting DQ's", "not including the DQs", "without disqualifications"):
+            self.assertEqual(self.flagged(f"Their placements outside the top 32, {said}, are 97th.", self.PLACED), [said])
+        one_event = ("run_sql", {"query": "SELECT match_id FROM v_match_results WHERE player_id = 1 AND event_id = 'e'"})
+        self.assertEqual(self.flagged("Not counting DQs, 97th.", self.PLACED, one_event), ["Not counting DQs"])
+
+    def test_a_lookup_that_told_them_apart_or_an_answer_about_sets_passes(self):
+        said = "Excluding DQs, 49th."
+        self.assertEqual(self.flagged(said, ("run_sql", {"query": "SELECT 1 FROM v_results WHERE event_id NOT IN (SELECT"
+                                                         " event_id FROM v_no_shows WHERE player_id = 1)"})), [])
+        self.assertEqual(self.flagged(said, ("player_results", {}), in_view="Left out: 5 no-shows (DQs)"), [])
+        self.assertEqual(self.flagged("12 sets won, excluding DQs.", ("run_sql", {"query": "SELECT * FROM v_match_results"})), [])
+        self.assertEqual(self.flagged("I can't tell which are left without DQs.", self.PLACED), [])
+
+
 if __name__ == "__main__":
     unittest.main()

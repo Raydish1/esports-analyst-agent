@@ -2,6 +2,30 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-26: no-shows, and answers that say "excluding DQs"
+
+**What it asked.** The user asked the live site how often Boomie got each placement, and for the ones outside the top 32
+without DQs. Five of the six are no-shows, and the answers listed four or five of them as played. A no-show has a
+placement like any other result (135,248 of the 345,642 results), and nothing the model read marked it.
+
+**What changed.**
+- `v_no_shows` is new: the results where every set of the player's was a DQ or a forfeit. A database built before it
+  gets it as a temporary view, so it needs no new build. Filtered by player it takes 0.1 s. Over everyone, or by event
+  alone, it passes the 30-second limit.
+- `player_results` marks no-shows in its placement counts and its list, and `played_only` leaves them out.
+- The claim check sends back "excluding DQs" when no lookup told no-shows apart.
+- "Never", "under", "over", "high", "bottom", "streak" and some other everyday words no longer name a player. "So he
+  never placed outside top 32" had been refused Boomie's results, for a player named Never.
+
+**Results.**
+- Replayed on 2,875 recorded texts, the new check flags the user's two wrong answers and nothing else.
+- On the build 20261226T231951Z with Gemini's free models, one run each, the user's DQ questions are right, asked in
+  order and alone: outside the top 32, only the 49th at BCX 2023 was played.
+
+**Left.** `rank_players` with a placement still counts no-shows. The leaders for 33rd, 49th and 65th have none.
+
+**Decided.** The user asked for the fix. It needs a deploy, not a new data bundle.
+
 ## 2026-12-26: who went 0-2 the most
 
 **What it asked.** Live, three questions about players who went 0-2 (two sets lost, none won, out of the double

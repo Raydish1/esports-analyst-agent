@@ -114,6 +114,20 @@ class ViewsTest(unittest.TestCase):
         self.assertNotIn((A, "swiss"), found)
         self.assertNotIn((A, "crew"), found)
 
+    def test_a_no_show_is_a_result_with_only_dqs_and_forfeits(self):
+        self.assertEqual(self.rows("SELECT event_id, player_id FROM v_no_shows"), [])  # C was DQ'd at e1, and played there
+        self.db.execute("SAVEPOINT absent")
+        self.db.executemany("INSERT INTO placements VALUES (?, ?, 33, NULL, 'startgg', 't')",
+                            [("filed1v1", D), ("filed1v1", E), ("filed1v1", F)])  # F has no sets stored: the data can't tell
+        self.db.executemany("INSERT INTO matches (match_id, event_id, side1_score, side2_score, reported_winner_side,"
+                            " source, fetched_at) VALUES (?, 'filed1v1', ?, ?, 1, 'startgg', 't')",
+                            [("x1", 0, -1), ("x2", 0, -1), ("x3", 2, 0)])
+        self.db.executemany("INSERT INTO match_players VALUES (?, ?, ?)",
+                            [("x1", 1, E), ("x1", 2, D), ("x2", 1, E), ("x2", 2, D), ("x3", 1, E), ("x3", 2, C)])
+        found = self.rows("SELECT event_id, player_id, placement FROM v_no_shows")
+        self.db.execute("ROLLBACK TO absent")
+        self.assertEqual(found, [("filed1v1", D, 33)])  # E won by D's DQs, then played a set
+
     def test_an_event_with_unreliable_placements_keeps_its_matches_but_not_its_results(self):
         self.assertEqual(self.rows("SELECT COUNT(*) FROM v_results WHERE event_id = 'unreliable'"), [(0,)])
         self.assertNotIn(("unreliable",), self.rows("SELECT event_id FROM v_official_wins WHERE player_id = ?", C))

@@ -11,6 +11,7 @@
 --   * v_entries also has players who played without a placement;
 --   * v_events leaves a held-out event out of the counts (decision 3);
 --   * v_win_runs is new, and v_event_coverage computes per event what the schema proposal's §4 listed;
+--   * v_no_shows is new (2026-12-26): the results of players who never played a set there;
 --   * v_set_records is new (2026-12-26): a player's set record at a tournament, from set_records;
 --   * v_sets_1v1 and v_event_series are new (2026-11-10), written for the agent: a set with both players, and the
 --     events of a yearly series. A snapshot frozen before them gets them as temporary views (agent/tools.py).
@@ -443,3 +444,20 @@ SELECT s.player_id, s.event_id, v.competition_key, v.tournament_name, v.event_na
        s.dq_losses, CASE WHEN s.sets_lost >= 2 THEN 0 ELSE s.unknown_forfeits END AS unknown_forfeits
 FROM set_records s
 JOIN v_events v ON v.event_id = s.event_id;
+
+CREATE VIEW v_no_shows AS
+-- The results (v_results) of a player who never played a set there: every set of theirs at the tournament, every
+-- phase, was a DQ or a forfeit. People call these DQs: "not counting DQs" leaves them out.
+--   * They have a placement all the same, often a low one. About two in five results are no-shows.
+--   * A player who played a set and was disqualified later isn't one: that placement was played for.
+--   * A result with no sets stored (some crew battles) isn't one either: the data can't tell.
+--   * Filter by player_id, which SQLite applies before it adds the sets up. Over everyone it reads every set.
+SELECT s.player_id, r.event_id, r.competition_key, r.mode, r.placement, r.tournament_name, r.event_name, r.start_date
+FROM (SELECT i.canonical_id AS player_id, COALESCE(e.competition_id, e.event_id) AS competition_key
+        FROM match_players mp
+        JOIN players i ON i.player_id = mp.player_id
+        JOIN matches m ON m.match_id = mp.match_id
+        JOIN events e  ON e.event_id = m.event_id
+       GROUP BY i.canonical_id, COALESCE(e.competition_id, e.event_id)
+      HAVING MIN(m.is_no_contest) = 1) s
+JOIN v_results r ON r.player_id = s.player_id AND r.competition_key = s.competition_key;

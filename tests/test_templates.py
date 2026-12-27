@@ -661,6 +661,38 @@ class RankRecordsTest(Fixture):
             self.assertNotIn("rank_records", react.Tools(self.path).names)
 
 
+class NoShowsTest(Fixture):
+    """F's one more result: 33rd at the Alpha Beta Cup's 1v1, where both of F's sets were DQs."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        db = sqlite3.connect(cls.path)
+        db.execute("INSERT INTO events (event_id, host, tournament_name, year, start_time, is_official, is_twos, is_online,"
+                   " fetched_at) VALUES ('absent', 'SGG', 'Absent Open', 2021, 1612137600, 1, 0, 0, 't')")
+        db.execute("INSERT INTO placements VALUES ('absent', ?, 33, NULL, 'startgg', 't')", (F,))
+        db.executemany("INSERT INTO matches (match_id, event_id, side1_score, side2_score, reported_winner_side, source,"
+                       " fetched_at) VALUES (?, 'absent', -1, 0, 2, 'startgg', 't')", [("n1",), ("n2",)])
+        db.executemany("INSERT INTO match_players VALUES (?, ?, ?)", [("n1", 1, F), ("n1", 2, B), ("n2", 1, F), ("n2", 2, C)])
+        db.commit()
+        db.close()
+        cls.tools = react.Tools(cls.path)
+
+    def test_a_players_no_shows_are_marked_and_played_only_leaves_them_out(self):
+        out = self.call("player_results", player_id=F, mode="1v1")
+        tally = next(t for t in out["tables"] if t["what"].startswith("how many times"))
+        self.assertEqual((tally["columns"][-1], tally["rows"][-1]), ("no_shows", ["1v1", 33, 1, 1]))
+        self.assertTrue(any("1 no-show (DQs), where F was placed without playing a set" in n for n in out["notes"]))
+        for word in (True, "true"):
+            played = self.call("player_results", player_id=F, mode="1v1", played_only=word)
+            self.assertNotIn(33, [r[1] for r in self.rows(played, "how many times")])
+            self.assertTrue(any(n.startswith("Left out: 1 no-show") for n in played["notes"]))
+        self.assertIn("true or false", self.call("player_results", player_id=F, played_only="maybe")["error"])
+
+    def test_a_player_with_no_no_shows_gets_no_column(self):
+        self.assertFalse([t for t in self.call("player_results", player_id=A)["tables"] if "no_shows" in t["columns"]])
+
+
 class NoRoundsTest(unittest.TestCase):
     """A snapshot built before rounds were kept, as eval-v1 was: no v_bracket_sets, no losers_runs, and the prompt as
     it was measured."""
@@ -769,8 +801,8 @@ class PlayerResultsTest(Fixture):
             ["1970-01-01", "Cup", "1v1", 1], ["1970-01-01", "Duos", "2v2", 1], ["1970-01-01", "Duos 2", "2v2", 3],
             ["1970-01-01", "League", "1v1", 2], ["1970-01-01", "Crew Battle 3v3", "1v1 (crew battle)", 1]])
         self.assertEqual(out["notes"], ["1 of the 1v1 results is a crew battle: a team result, counted as 1v1."])
-        self.assertEqual(len(out["ran"]), 3)
-        self.assertIn(f"WHERE r.player_id = {A} GROUP BY r.mode", out["ran"][0])
+        self.assertEqual(len(out["ran"]), 4)  # the no-shows, then the counts, the list and the whole record's size
+        self.assertIn(f"WHERE r.player_id = {A} GROUP BY r.mode", out["ran"][1])
 
     def test_the_whole_record_counts_each_placement_and_lists_where_the_best_was(self):
         out = self.call("player_results", player_id=A)  # live, placement counts made up from the list (finding 27)

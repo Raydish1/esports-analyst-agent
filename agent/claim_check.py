@@ -26,6 +26,9 @@ was ranked before it, never was, or for how long. Live, a player missing from it
 tool said it holds no history, an answer still invented a "historical PR standing" that "confirms" one. A sentence that
 says it can't be told is no claim. A yes or no that opens the answer to such a question is one, whatever follows it.
 
+And one more: "excluding DQs", when no lookup told no-shows from results that were played (DQS_LEFT_OUT). Live, a list
+of Boomie's low placements said so over five no-shows, from a query with no such condition.
+
 And two about the answer's writing (M5, round five): tool talk, a call or a tool the answer names
 ("`player_results(player_id=147522)`"), which live listed a reply's calls in backticks (finding 32); and an order
 said to be requested when the question asked for none ("most recent first ... as requested", finding 35).
@@ -102,6 +105,14 @@ CANT_TELL = re.compile(r"\b(?:can(?:no|['’])t|cannot|could\s*n[o'’]t|unable|
                        re.I)
 ASKS_PAST_RANKING = re.compile(r"(?=.*(?:\bpr\b|\bpr\s?['’:]?e?d\b|\bpr\s?#?1\b|\bpower[ -]rank|\branked\b))"
                                r"(?=.*(?:\bever\b|\bused\s+to\b|\bhow\s+long\b|\bonce\b|\bpreviously\b|\bbefore\b))", re.I | re.S)
+# An answer saying it leaves DQs out, and what in a turn's lookups can back it (unfiltered_dqs)
+DQS_LEFT_OUT = re.compile(r"\b(?:exclud(?:es?|ed|ing)|not\s+(?:counting|includ(?:ed|ing))|without(?:\s+counting)?|leav(?:es?|ing)\s+"
+                          r"out|left\s+out|ignoring|omitting|filtering\s+out|discounting|other\s+than|aside\s+from)\s+"
+                          r"(?:\w+\s+){0,2}?(?:DQ['’]?s?|disqualif\w+|no-shows?|forfeits?)\b", re.I)
+TELLS_NO_SHOWS = re.compile(r"no[-_ ]shows?|\bDQ['’]?s?\b|disqualif|forfeit|is_no_contest", re.I)
+PLACEMENTS = re.compile(r"\b(?:v_results|v_entries|v_official_wins|v_medals|v_player_medals|placements)\b", re.I)
+SETS = re.compile(r"\b(?:v_match_results|v_bracket_sets|v_sets_1v1|v_set_records|v_win_runs|match_players)\b", re.I)
+PLACEMENT_TOOLS = {"player_results", "team_results", "event_results", "rank_players"}
 YES_OR_NO = re.compile(r"[\s*_]*(?:yes|no|yep|yeah|nope)\b[\s*_]*[,.:;!—–-]", re.I)
 SILENT = {"referral", "relaxed", "unasked", "draft"}  # kinds that state nothing: left out with no line saying so
 # A reply to a check written as a correction of the draft the check sent back, which the user never saw (finding 34)
@@ -196,6 +207,22 @@ def past_rankings(answer, question):
             m = next(filter(None, (p.search(said) for p in PAST_RANKING)), None)
             out += [Claim("ranking", m[0], a + m.start(), a + m.end(), ())] if m else []
     return out
+
+
+def unfiltered_dqs(answer, lookups, in_view):
+    """The answer's claims to leave DQs out, when its placements came from lookups that can't tell a no-show: no result
+    in view says anything of DQs, and no query over the placements also read the sets. lookups: (tool, arguments) of
+    the calls that ran."""
+    if TELLS_NO_SHOWS.search(in_view):
+        return []
+    queries = [str(arguments.get("query") or "") for name, arguments in lookups if name == "run_sql"]
+    if any("v_no_shows" in q or PLACEMENTS.search(q) and SETS.search(q) for q in queries):
+        return []
+    if not any(PLACEMENTS.search(q) for q in queries) and not PLACEMENT_TOOLS & {name for name, _ in lookups}:
+        return []  # about sets, whose views leave DQs out by themselves
+    spans = units(answer)
+    return [c for c in found([("dqs", DQS_LEFT_OUT)], answer)
+            if not any(a <= c.start < b and CANT_TELL.search(answer[a:b]) for a, b in spans)]
 
 
 def tool_talk(answer):

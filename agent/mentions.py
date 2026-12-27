@@ -37,9 +37,11 @@ still just only again now then than so really very hello hi hey guys look lookin
 awesome lol wow interesting perfect sure alright gotcha amazing sweet bye goodbye welcome np ty thx hmm oh ah um uh fine
 two three four five six seven eight nine ten eleven twelve twenty hundred thousand both few several couple dozen once
 twice say said says saying wrong right correct incorrect true false come comes came coming means shown showed
+never under over off however far yet high higher bottom nothing something nobody stuff
 """.split())  # function words, fillers, replies such as 'thanks' or 'cool', number words, and words about what was said:
 # none carries a question or names anything. Live, the loop looked up "two" as a player and "say cody travis 24" as an
-# event (docs/web-app-testing-notes.md on claude/web-app, findings 10 and 14)
+# event (docs/web-app-testing-notes.md on claude/web-app, findings 10 and 14). The last line's are players' names too:
+# "so he never placed outside top 32" was refused Boomie's results, for a player named Never (2026-12-26)
 DOMAIN = set("""
 play played playing plays win wins won winning lose loses loss losses lost record records set sets game games match
 matches score scores result results placement placements place placed finish finished finishes medal medals title titles
@@ -47,7 +49,7 @@ major majors tournament tournaments event events official community mode modes s
 partner partners player players head h2h graphic card chart table image picture display stat stats history lifetime
 career earnings money prize year years time times info information details detail count counts rank ranked ranking
 legend legends main mains character characters overall total brawlhalla esports bracket brackets link links url final
-finals grand semifinal semifinals round rounds pool pools seed seeding
+finals streak streaks grand semifinal semifinals round rounds pool pools seed seeding
 """.split())  # the domain's own words: they give a question its shape, and name nothing to look up. 'brawlhalla',
 # 'link' and 'final' are some players' names too: matched as players, they made q05, q33, q34 and q42 ambiguous
 REQUEST = set("""

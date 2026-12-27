@@ -497,8 +497,18 @@ def both(column, values):
     return sum(values)
 
 
+def yes_or_no(value, name):
+    """A true or false argument, as a model may write it."""
+    word = str(value).strip().casefold()
+    if word not in ("true", "false", "yes", "no", "1", "0"):
+        raise Refused(f"{name} is true or false, not {value!r}")
+    return word in ("true", "yes", "1")
+
+
 def player_results(query, tools, player_id, top=None, mode=None, year=None, event=None, since=None, until=None,
-                   region=None):
+                   region=None, played_only=False):
+    """A no-show (v_no_shows) has a placement like any other result. Live, "not including DQs" listed four of Boomie's
+    as played (2026-12-26), so they're counted in a column of their own, and played_only leaves them out."""
     player, name, given = person(tools, player_id)
     top = None if top is None else whole(top, "top")
     mode = None if mode is None else one_mode(mode)
@@ -508,12 +518,17 @@ def player_results(query, tools, player_id, top=None, mode=None, year=None, even
         return unanswered("player_results", found, query)
     where, scope = conditions(mode, narrow)
     where = " AND ".join([f"r.player_id = {player}"] + ([f"r.placement <= {top}"] if top else []) + where)
+    played_only = yes_or_no(played_only, "played_only")
+    missed = {event for event, in query.rows(f"SELECT r.event_id FROM v_results r WHERE {where} AND r.event_id IN"
+                                             f" (SELECT event_id FROM v_no_shows WHERE player_id = {player})")}
+    if played_only and missed:
+        where += f" AND r.event_id NOT IN ({', '.join(quoted(e) for e in sorted(missed))})"
     shown = [(column, sql) for column, sql, fixed in COUNTS if not fixed(top)]
     counted = {m: figures for m, *figures in query.rows(  # the shown counts, then the crew battles
         f"SELECT r.mode, {', '.join(sql for _, sql in shown)}, SUM(r.format = 'crew_battle')"
         f" FROM v_results r WHERE {where} GROUP BY r.mode")}
     listed = query.rows(
-        "SELECT r.start_date, r.tournament_name, r.event_name, r.mode, r.format, r.placement, r.start_time"
+        "SELECT r.start_date, r.tournament_name, r.event_name, r.mode, r.format, r.placement, r.start_time, r.event_id"
         f" FROM v_results r WHERE {where} ORDER BY r.start_time, r.mode")
     every = dict(query.rows(f"SELECT r.mode, COUNT(*) FROM v_results r WHERE r.player_id = {player} GROUP BY r.mode"))
     notes = (found.notes + status_notes(query, found.events) if found else []) + narrow.notes
@@ -534,16 +549,30 @@ def player_results(query, tools, player_id, top=None, mode=None, year=None, even
         total = sum(every.values())
         notes.append(f"{name} has {total} official result{'' if total == 1 else 's'} in all ({split}): the counts here"
                      f" are only {narrowed(top, mode, narrow)}.")
+    if missed:
+        n, one = len(missed), len(missed) == 1
+        what = (f"{n} no-show{'' if one else 's'} (DQs), where {name} was placed without playing a set, every set being a DQ"
+                " or a forfeit")
+        notes.append(f"Left out: {what}. Say so." if played_only else
+                     f"These include {what}: the no_shows column marks {'it' if one else 'them'}. Say so beside"
+                     f" {'that placement' if one else 'those placements'}. If the question leaves DQs out, call this again"
+                     " with played_only=true.")
+    elif played_only:
+        notes.append(f"{name} has no no-shows (DQs) among these: they played at least a set at each, where the data has sets.")
     crews = sum(figures[-1] or 0 for figures in counted.values())
     if crews:
         notes.append(f"{crews} of the 1v1 {cut(top)} {'is a crew battle: a team result' if crews == 1 else 'are crew battles: team results'},"
                      " counted as 1v1.")
     ends = [[which, m, r[0], event_name(r[1], r[2]), r[5]] for m in modes
             for which, r in first_and_latest([r for r in listed if r[3] == m], lambda r: r[6])]
-    each = [[r[0], event_name(r[1], r[2]), f"{r[3]} (crew battle)" if r[4] == "crew_battle" else r[3], r[5]] for r in listed]
+    marked = bool(missed) and not played_only  # the no_shows column comes only with something to mark
+    each = [[r[0], event_name(r[1], r[2]), f"{r[3]} (crew battle)" if r[4] == "crew_battle" else r[3], r[5],
+             *([int(r[7] in missed)] if marked else [])] for r in listed]
     tally, bests = [], []  # the whole record's: how often each placement happened, and where the best was
     if top is None and listed:
-        tally = [[m, p, n] for (m, p), n in sorted(Counter((r[3], r[5]) for r in listed).items())]
+        absent = Counter((r[3], r[5]) for r in listed if r[7] in missed)
+        tally = [[*at, n, *([absent[at]] if marked else [])]
+                 for at, n in sorted(Counter((r[3], r[5]) for r in listed).items())]
         for m in modes:
             placed = [r for r in listed if r[3] == m]
             best = min((r[5] for r in placed), default=None)
@@ -558,10 +587,11 @@ def player_results(query, tools, player_id, top=None, mode=None, year=None, even
         table("the first and the latest of them in each mode", ["which", "mode", "date", "event", "placement"], ends)
         if ends else None,
         table("how many times each placement happened, by mode: counted, so don't count the list's rows",
-              ["mode", "placement", "times"], tally) if tally else None,
+              ["mode", "placement", "times", *(["no_shows"] if marked else [])], tally) if tally else None,
         table("the results at the best placement in each mode, newest first, ties included",
               ["mode", "placement", "date", "event"], bests) if bests else None,
-        table("each of them, oldest first", ["date", "event", "mode", "placement"], each, optional=True)
+        table("each of them, oldest first", ["date", "event", "mode", "placement", *(["no_shows"] if marked else [])],
+              each, optional=True)
         if each else None], query.ran, player={"player_id": player, "name": name}, event=found and found.about)
 
 
@@ -1927,7 +1957,8 @@ TEMPLATES = {t.name: t for t in (
         " for a player's stats, record, profile or card, their best placement and where, or how often they placed"
         " each way. Use top for their wins, titles or majors alone (top 1),"
         " medals (top 3) or top 8s (top 8), and narrow it to a mode, a year, a time window (since, until), a region, or"
-        " an event or series ('worlds', 'bcx 2024') when the question does. With top, it counts only those results, not the player's whole record.",
+        " an event or series ('worlds', 'bcx 2024') when the question does. played_only leaves out the no-shows, for a question that doesn't count DQs."
+        " With top, it counts only those results, not the player's whole record.",
         {"player_id": {"type": "integer", "description": "the player's player_id, from resolve_player"},
          "top": {"type": "integer", "description": "keep results placed this or better: 1 for wins, 3 for medals, 8 for"
                                                    " top 8s; leave out for every result"},
@@ -1936,7 +1967,9 @@ TEMPLATES = {t.name: t for t in (
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
          "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
-         "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
+         "event": {"type": "string", "description": "one event or series only: its name as the question writes it"},
+         "played_only": {"type": "boolean", "description": "true leaves out the events where they never played a set (DQs,"
+                                                           " no-shows); leave out to count them, marked"}},
         ("player_id",), player_results),
     Template(
         "team_results",

@@ -205,7 +205,9 @@ Views
 - v_event_series(series, year, event_id, tournament_name, event_name, start_date, mode, regional): the events of a
   yearly series: 'worlds', the World Championship, which players also call BCX. Always filter series. regional is 1
   for a year held as several regional championships (worlds 2020 and 2021, five each): an answer that counts titles
-  says whether it counted them.{rounds_view}{records_view}
+  says whether it counted them.
+- v_no_shows(player_id, event_id, competition_key, mode, placement, tournament_name, event_name, start_date): the rows
+  of v_results where the player never played a set: DQs and forfeits only. Always filter it by player_id.{rounds_view}{records_view}
 
 Views that hold each pairing more than once
 - v_head_to_head_1v1 holds every pairing twice, once from each player's side. The row with player_id = A and
@@ -232,6 +234,9 @@ Counting rules (the views already apply the first four)
 - "What legend does X main" asks which character a player usually picks. The data doesn't record legends.
 - Every event in the data is official, whatever its name says. A name containing "Community", "Open" or similar
   doesn't make it a community event. Community tournaments aren't in the data.
+- A player who was DQ'd without playing a set (a no-show) still has a placement, often a low one. When a question leaves
+  DQs out, leave those out: player_results with played_only=true, or "event_id NOT IN (SELECT event_id FROM v_no_shows
+  WHERE player_id = X)". When it asks if they DQ'd at an event, v_no_shows has that event.
 
 Answering
 - You have at most {steps} steps, and each reply is one. When you have what the answer needs, reply with the answer
@@ -288,6 +293,7 @@ SQL_PROMPT = [
     (" (head_to_head) unless", " unless"),
     (", a template's rows\n  included: take every count from a tool that counts it, a template's figures or run_sql"
      " with GROUP BY.", ": take every\n  count from run_sql with GROUP BY."),
+    ("leave those out: player_results with played_only=true, or ", "leave those out: "),
     ("so rank pairs with rank_pairs.", "so count pairs from v_sets_1v1 or\n  v_team_results instead."),
 ]
 
@@ -745,6 +751,7 @@ class Shown:
         self.standing = Evidence()  # the prompt's own facts about the data, in view in every turn (prompt_facts)
         self.seen_now, self.seen_before, self.returned_now, self.returned_before = set(), set(), set(), set()
         self.text_now, self.text_before = "", ""  # the tool results' text, for the claim check's markers
+        self.lookups_now, self.lookups_before = [], []  # (tool, arguments) of the calls that ran, for its DQ claims
         self.about_now, self.about_before = set(), set()  # the players templates' results are about, by name
         for text in texts:
             self.read(text)
@@ -759,6 +766,7 @@ class Shown:
         self.seen_before, self.seen_now = self.seen_now, set()
         self.returned_before, self.returned_now = self.returned_now, set()
         self.text_before, self.text_now = self.text_now, ""
+        self.lookups_before, self.lookups_now = self.lookups_now, []
         self.about_before, self.about_now = self.about_now, set()
         self.evidence.ask(question)
 
@@ -803,6 +811,7 @@ class Shown:
         if "error" not in observation:  # an error repeats what the call asked for, so it shows nothing
             self.seen_now |= mentions.seen([text])
             self.text_now += " " + text
+            self.lookups_now.append((name, parsed(arguments) if arguments else {}))
             player = observation.get("player")
             if isinstance(player, dict) and player.get("name"):
                 self.about_now.add(" ".join(player["name"].split()).casefold())
@@ -1265,6 +1274,7 @@ def claimed_wrong(found):
     relaxations = [repr(short(c.text, 80)) for c in found if c.kind == "relaxed"]
     strong = [repr(short(c.text, 80)) for c in found if c.kind == "characterization"]
     rankings = [repr(short(c.text, 80)) for c in found if c.kind == "ranking"]
+    dqs = [repr(short(c.text, 80)) for c in found if c.kind == "dqs"]
     tools = [repr(short(c.text.strip(), 60)) for c in found if c.kind == "tool"]
     orders = [repr(short(c.text, 60)) for c in found if c.kind == "unasked"]
     if referrals:
@@ -1287,6 +1297,10 @@ def claimed_wrong(found):
         parts.append(f"it says something of past Power Rankings ({listed(rankings)}), and the data holds one date's, so it"
                      " can't show whether anyone was ranked before then, when, or for how long. Open with \"I can't tell"
                      " from this data\", not with yes or no, then say what the one date shows")
+    if dqs:
+        parts.append(f"it says DQs are left out ({listed(dqs)}), but no lookup told them apart: a player who never played"
+                     " a set still has a placement. For one player, call player_results with played_only=true, or in"
+                     " run_sql leave out the event_ids v_no_shows has for their player_id. Then answer from that")
     if tools:
         parts.append(f"it names the tools or calls it used ({listed(tools)}): the user sees the answer, not the steps,"
                      " so leave them out")
@@ -1911,6 +1925,7 @@ class Conversation:
         condition."""
         found = claim_check.referrals(answer) + claim_check.placeholders(answer) + claim_check.tool_talk(answer)
         found += claim_check.unasked(answer, question) + claim_check.past_rankings(answer, question)
+        found += claim_check.unfiltered_dqs(answer, self.view.lookups_before + self.view.lookups_now, self.view.in_view)
         window = self.view.window  # a characterization goes back only when the record behind it is close
         found += [c for c in claim_check.characterizations(answer, question) if window.lopsided(answer, c) is False]
         if not disputed:

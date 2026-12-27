@@ -59,6 +59,7 @@ Keep this file to about 100 lines: rules and decisions that the code doesn't sho
 - An event whose standings are wrong (`events.status = 'placements_unreliable'`; so far SEA League Week 1/4, 2017, where start.gg placed 24 entrants 1st): its placements are left out of results (wins, medals, top 8s), its matches still count, and answers say why (decided 2026-10-06).
 - A DQ (a `-1` game score) or a forfeit (a Challengermode match with no scores, which the Stats API shows as 0-0) is a no-contest, flagged by `matches.is_no_contest`. It counts as neither a win nor a loss and contributes no games.
 - "Went 0-2" and "finished last" mean no set won and two lost at a tournament (decided 2026-12-26). In these set records only (`v_set_records`), an opponent's DQ counts as a win, so that run is 1-2. Crew battles are left out.
+- A no-show is a result where the player never played a set, only DQs or forfeits (`v_no_shows`). It keeps its placement, answers mark it, and "not counting DQs" leaves it out. A player disqualified after playing a set isn't one.
 - A set with a reported winner but no game score (259 start.gg sets, mostly 2017–2019) counts as a win and a loss (decided 2026-10-05). Unlike a forfeit, it was played. Its games are unknown, not zero:
   - game-based stats (games won or lost, game win rates, dominance) leave it out of the game counts;
   - the affected result is flagged: "includes sets with no recorded score";

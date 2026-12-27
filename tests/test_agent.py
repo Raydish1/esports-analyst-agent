@@ -1589,6 +1589,10 @@ class PromptTest(unittest.TestCase):
         self.assertIn("\nViews\n" + views + "\n", react.SYSTEM)
         self.assertIn("\nCounting rules" + rules + "\n", react.SYSTEM)
 
+    def test_an_everyday_word_that_is_some_players_name_names_no_one(self):
+        for word in ("never", "under", "over", "high", "bottom", "streak", "nobody"):  # "so he never placed outside top 32"
+            self.assertTrue(react.mentions.ordinary(word), word)
+
     def test_the_prompt_says_to_reduce_data_in_sql_always_not_on_trigger_words(self):
         self.assertIn("Never count, rank or compare rows by reading them, a template's rows\n  included", react.SYSTEM)
         self.assertNotIn("how many, how often, the most, the best", react.SYSTEM)
