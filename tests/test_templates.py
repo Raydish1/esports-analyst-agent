@@ -720,6 +720,19 @@ class NoShowsTest(Fixture):
         self.assertIn(said, self.call("player_results", player_id=E, event="Early Exit")["notes"])
         self.assertFalse([n for n in self.call("player_results", player_id=C, event="Early Exit")["notes"] if "didn't DQ" in n])
 
+    def test_a_no_to_a_dq_goes_back_once_for_player_results(self):
+        looked_up, said = reply(calls=[("resolve_player", {"name": "E"})]), "E did not DQ at Early Exit."
+        call = reply(calls=[("player_results", {"player_id": E, "event": "Early Exit"})])
+        trace = react.run(f"did player {E} dq at early exit", self.tools, ask=Scripted(looked_up, reply(said), call, reply(said)),
+                          log=lambda *_: None)
+        sent = trace["steps"][1]["claim_check"]
+        self.assertEqual((sent["claims"], sent["action"]), ([["no_dq", "did not DQ"]], "sent back"))
+        self.assertIn("only player_results can show that", sent["message"])
+        self.assertEqual((trace["answer"], trace["steps_used"]), (said, 4))  # the lookup backs it, so it stands
+        trace = react.run(f"did player {E} dq at early exit", self.tools, ask=Scripted(looked_up, reply(said), reply(said)),
+                          log=lambda *_: None)
+        self.assertNotIn("did not DQ", trace["answer"])  # said again with no lookup, it's left out
+
     def test_a_player_with_no_no_shows_gets_no_column(self):
         self.assertFalse([t for t in self.call("player_results", player_id=A)["tables"] if "no_shows" in t["columns"]])
 
