@@ -682,6 +682,16 @@ class NoShowsTest(Fixture):
         db.executemany("INSERT INTO matches (match_id, event_id, side1_score, side2_score, reported_winner_side, source,"
                        " fetched_at) VALUES (?, 'absent', -1, 0, 2, 'startgg', 't')", [("n1",), ("n2",)])
         db.executemany("INSERT INTO match_players VALUES (?, ?, ?)", [("n1", 1, F), ("n1", 2, B), ("n2", 1, F), ("n2", 2, C)])
+        db.execute("INSERT INTO events (event_id, host, tournament_name, year, start_time, is_official, is_twos, is_online,"
+                   " fetched_at) VALUES ('left', 'SGG', 'Early Exit', 2021, 1612224000, 1, 0, 0, 't')")
+        db.executemany("INSERT INTO placements VALUES ('left', ?, ?, NULL, 'startgg', 't')", [(D, 17), (E, 9), (C, 25)])
+        sets = [("l1", 2, 0, 1, 10, D, E), ("l2", -1, 0, 2, 20, D, B),  # D wins, then is DQ'd
+                ("l3", -1, 0, 2, 5, E, B), ("l4", 0, 2, 2, 30, E, B),  # E is DQ'd first, then plays on
+                ("l5", 0, 0, None, 40, C, B)]  # a forfeit with no winner reported
+        db.executemany("INSERT INTO matches (match_id, event_id, side1_score, side2_score, reported_winner_side, start_time,"
+                       " source, fetched_at) VALUES (?, 'left', ?, ?, ?, ?, 'startgg', 't')", [s[:5] for s in sets])
+        db.executemany("INSERT INTO match_players VALUES (?, ?, ?)",
+                       [(s[0], side, p) for s in sets for side, p in ((1, s[5]), (2, s[6]))])
         db.commit()
         db.close()
         cls.tools = react.Tools(cls.path)
@@ -696,6 +706,19 @@ class NoShowsTest(Fixture):
             self.assertNotIn(33, [r[1] for r in self.rows(played, "how many times")])
             self.assertTrue(any(n.startswith("Left out: 1 no-show") for n in played["notes"]))
         self.assertIn("true or false", self.call("player_results", player_id=F, played_only="maybe")["error"])
+
+    def test_a_dq_after_playing_is_marked_and_isnt_a_no_show(self):
+        out = self.call("player_results", player_id=D, event="Early Exit")
+        tally = next(t for t in out["tables"] if t["what"].startswith("how many times"))
+        self.assertEqual((tally["columns"][-1], tally["rows"]), ("dqd_after_playing", [["1v1", 17, 1, 1]]))
+        self.assertTrue(any("D played at Early Exit (1v1), and was then DQ'd" in n for n in out["notes"]), out["notes"])
+        played = self.call("player_results", player_id=D, event="Early Exit", played_only=True)
+        self.assertEqual(self.rows(played, "how many times"), [["1v1", 17, 1, 1]])  # D played there: it stays
+
+    def test_an_event_a_player_didnt_dq_from_says_so_where_the_data_can_tell(self):
+        said = "E didn't DQ from this event: their last set there wasn't a DQ they lost."
+        self.assertIn(said, self.call("player_results", player_id=E, event="Early Exit")["notes"])
+        self.assertFalse([n for n in self.call("player_results", player_id=C, event="Early Exit")["notes"] if "didn't DQ" in n])
 
     def test_a_player_with_no_no_shows_gets_no_column(self):
         self.assertFalse([t for t in self.call("player_results", player_id=A)["tables"] if "no_shows" in t["columns"]])
@@ -859,7 +882,7 @@ class PlayerResultsTest(Fixture):
             ["1970-01-01", "Cup", "1v1", 1], ["1970-01-01", "Duos", "2v2", 1], ["1970-01-01", "Duos 2", "2v2", 3],
             ["1970-01-01", "League", "1v1", 2], ["1970-01-01", "Crew Battle 3v3", "1v1 (crew battle)", 1]])
         self.assertEqual(out["notes"], ["1 of the 1v1 results is a crew battle: a team result, counted as 1v1."])
-        self.assertEqual(len(out["ran"]), 4)  # the no-shows, then the counts, the list and the whole record's size
+        self.assertEqual(len(out["ran"]), 5)  # the no-shows, the counts, the list, the last sets and the whole record's size
         self.assertIn(f"WHERE r.player_id = {A} GROUP BY r.mode", out["ran"][1])
 
     def test_the_whole_record_counts_each_placement_and_lists_where_the_best_was(self):

@@ -38,9 +38,9 @@ The next step is to improve the agent from the live site's feedback.
     (`bmg_esports_id`).
 - "Was 129th enough to get a pr" takes the ranking's 129th place for a tournament's.
 - "Which player has the most sets won in a row" is right in 5 of 6 runs since ex41 (2026-12-27). No tool counts it.
-- "Did X DQ at this event" is often answered no when X played there first and was then DQ'd: with the final prompt, right
-  in 1 of 3 runs on Gemini 3.1 Flash-Lite and 2 of 3 on 3.5 (2026-12-27). `player_results` marks no-shows only. Marking a
-  DQ after playing there too would give the model the answer without SQL.
+- "Did X DQ at this event" is sometimes answered no when X played there first and was then DQ'd: right in 4 of 6 runs on
+  Gemini 3.1 Flash-Lite and 5 of 6 on 3.5 (2026-12-27). `player_results` marks it, and each miss came from SQL without
+  that call. A check could send back a "didn't DQ" that no `player_results` call supports.
 
 ## Left from the capstone
 

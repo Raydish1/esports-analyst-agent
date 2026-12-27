@@ -90,6 +90,7 @@ Choosing a tool
   - a player's best placement and where it was, or how often they placed each way: player_results with no top, read
     from best, the results at the best placement, and the placement counts
   - one player's wins, medals, top 8s or placements alone, overall, in a year or at an event: player_results
+  - did a player DQ (or get disqualified, or not show up) at an event, always, even after resolve_event: player_results
   - two players as a team, or who a player has played with in 2v2: team_results
   - two players against each other: head_to_head
   - two 2v2 teams against each other ("X and Y vs Z and W"), with the four players' player_ids: team_head_to_head
@@ -246,8 +247,8 @@ Counting rules (the views already apply the first four)
   played at first. v_no_shows has only the no-shows, so its count is too low, and the views of sets hold no DQs. Number
   their sets in each event from the newest, from matches joined to match_players alone, and count the events whose newest
   has is_no_contest = 1 AND reported_winner_side <> side: that is a DQ they lost. Say how many were no-shows.
-- Whether a player DQ'd at one event: yes if v_no_shows has it. An event it doesn't have isn't a no, since they may have
-  played and then DQ'd: never answer no before the same query shows that their newest set there isn't a DQ they lost.
+- Whether a player DQ'd at one event: player_results with the event, whose notes say so. The views of
+  sets and entries don't show a DQ, so a no from run_sql is a guess.
 
 Answering
 - You have at most {steps} steps, and each reply is one. When you have what the answer needs, reply with the answer
@@ -305,6 +306,9 @@ SQL_PROMPT = [
     (", a template's rows\n  included: take every count from a tool that counts it, a template's figures or run_sql"
      " with GROUP BY.", ": take every\n  count from run_sql with GROUP BY."),
     ("leave those out: player_results with played_only=true, or ", "leave those out: "),
+    ("at one event: player_results with the event, whose notes say so. The views of\n  sets and entries don't show a DQ, so"
+     " a no from run_sql is a guess.",
+     "at one event: yes if v_no_shows has it, or if their newest set there is a DQ they lost."),
     ("so rank pairs with rank_pairs.", "so count pairs from v_sets_1v1 or\n  v_team_results instead."),
 ]
 

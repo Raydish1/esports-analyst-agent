@@ -2,6 +2,39 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-27: `player_results` marks a DQ after playing
+
+**What prompted it.** In the entry below, "did Phazon DQ at this event" was often answered no: they played there first, so
+`v_no_shows` doesn't have it.
+
+**What changed.**
+- `player_results` marks a DQ after playing in a column of its own, beside the no-shows, and names the events in a note.
+  At a named event, a note also says when the player didn't DQ. It says nothing where a forfeit has no reported winner.
+- Its marks add up to the known totals for Phazon (6 no-shows and 2 after playing), Cake (5 and 3), VipR3 (2 and 2) and
+  Raydish (1 and 0).
+- The prompt sends the question to `player_results`, first in the counting rules only, then in the list of tools too.
+
+**Answers**, on the live build, right of all runs:
+
+| Question | Model | Before the mark | With the mark | And in the list of tools |
+|---|---|---|---|---|
+| DQ at an event they played at first | 3.1 Flash-Lite | 1 of 3 | 3 of 6 | 4 of 6 |
+| | 3.5 Flash-Lite | 2 of 3 | 3 of 6 | 5 of 6 |
+| DQ at an event they never played at | 3.1 Flash-Lite | 2 of 2 | 2 of 2 | 2 of 2 |
+| | 3.5 Flash-Lite | 2 of 2 | 1 of 2 | 2 of 2 |
+
+- The first column asked only about Phazon. The others add an event each of Cake's and VipR3's, so they don't compare
+  exactly.
+- With the mark, all 20 answers on these two questions that came from `player_results` are right. All 8 wrong ones never
+  called it.
+- DQ totals stay right (8 of 8), and so do "not including DQs" (4 of 4) and an event with no DQ (4 of 4).
+- The runs took 94 requests on 3.1 and 95 on 3.5.
+
+**Offline.** The full test suite and the 61 result checks pass, the replay flags nothing in 135 runs, and 42 examples have
+no problems.
+
+**Left.** The models still sometimes skip the tool (open items).
+
 ## 2026-12-27: a DQ'd set is never a played set
 
 **What prompted it.** The user confirmed the reading of "DQ'd from a tournament" in ex42 (the player's last set there was a

@@ -509,10 +509,26 @@ def yes_or_no(value, name):
     return word in ("true", "yes", "1")
 
 
+DQS_NAMED = 5
+
+
+def last_set_dqs(query, player):
+    """{competition_key: whether the player's last set there was a DQ they lost}, for the tournaments with sets stored
+    (None for a forfeit whose winner isn't reported). That is a DQ from the tournament, whether it's a no-show or they had played (decided 2026-12-27)."""
+    return dict(query.rows(
+        "SELECT competition_key, dqd FROM (SELECT COALESCE(e.competition_id, e.event_id) AS competition_key,"
+        " CASE WHEN m.is_no_contest = 0 THEN 0 ELSE m.reported_winner_side <> mp.side END AS dqd, ROW_NUMBER() OVER ("
+        "PARTITION BY COALESCE(e.competition_id, e.event_id) ORDER BY m.start_time DESC) AS n"
+        " FROM players i JOIN match_players mp ON mp.player_id = i.player_id JOIN matches m ON m.match_id = mp.match_id"
+        f" JOIN events e ON e.event_id = m.event_id WHERE i.canonical_id = {player}) WHERE n = 1"))
+
+
 def player_results(query, tools, player_id, top=None, mode=None, year=None, event=None, since=None, until=None,
                    region=None, played_only=False):
     """A no-show (v_no_shows) has a placement like any other result. Live, "not including DQs" listed four of Boomie's
-    as played (2026-12-26), so they're counted in a column of their own, and played_only leaves them out."""
+    as played (2026-12-26), so they're counted in a column of their own, and played_only leaves them out. A DQ after
+    playing is marked too: asked if Phazon DQ'd at an event they had played at first, models saw that v_no_shows didn't
+    have it and said no (2026-12-27)."""
     player, name, given = person(tools, player_id)
     top = None if top is None else whole(top, "top")
     mode = None if mode is None else one_mode(mode)
@@ -532,8 +548,10 @@ def player_results(query, tools, player_id, top=None, mode=None, year=None, even
         f"SELECT r.mode, {', '.join(sql for _, sql in shown)}, SUM(r.format = 'crew_battle')"
         f" FROM v_results r WHERE {where} GROUP BY r.mode")}
     listed = query.rows(
-        "SELECT r.start_date, r.tournament_name, r.event_name, r.mode, r.format, r.placement, r.start_time, r.event_id"
-        f" FROM v_results r WHERE {where} ORDER BY r.start_time, r.mode")
+        "SELECT r.start_date, r.tournament_name, r.event_name, r.mode, r.format, r.placement, r.start_time, r.event_id,"
+        f" r.competition_key FROM v_results r WHERE {where} ORDER BY r.start_time, r.mode")
+    ended = last_set_dqs(query, player)
+    left = {r[7] for r in listed if ended.get(r[8]) and r[7] not in missed}  # DQ'd after playing
     every = dict(query.rows(f"SELECT r.mode, COUNT(*) FROM v_results r WHERE r.player_id = {player} GROUP BY r.mode"))
     notes = (found.notes + status_notes(query, found.events) if found else []) + narrow.notes
     if given != player:
@@ -563,19 +581,29 @@ def player_results(query, tools, player_id, top=None, mode=None, year=None, even
                      " with played_only=true.")
     elif played_only:
         notes.append(f"{name} has no no-shows (DQs) among these: they played at least a set at each, where the data has sets.")
+    if left:
+        named = [f"{event_name(r[1], r[2])} ({r[3]})" for r in listed if r[7] in left]
+        some = joined(named[-DQS_NAMED:]) + (f", the latest {DQS_NAMED} of them" if len(named) > DQS_NAMED else "")
+        notes.append(f"{name} played at {some}, and was then DQ'd: their last set there was a DQ they lost. So they did DQ"
+                     f" from {'that event' if len(left) == 1 else f'those {len(left)} events'}, though it isn't a no-show"
+                     " (the dqd_after_playing column).")
+    elif found and listed and not missed and all(ended.get(r[8]) == 0 for r in listed):
+        notes.append(f"{name} didn't DQ from {'this event' if len(listed) == 1 else 'any of these events'}: their last set"
+                     " there wasn't a DQ they lost.")
     crews = sum(figures[-1] or 0 for figures in counted.values())
     if crews:
         notes.append(f"{crews} of the 1v1 {cut(top)} {'is a crew battle: a team result' if crews == 1 else 'are crew battles: team results'},"
                      " counted as 1v1.")
     ends = [[which, m, r[0], event_name(r[1], r[2]), r[5]] for m in modes
             for which, r in first_and_latest([r for r in listed if r[3] == m], lambda r: r[6])]
-    marked = bool(missed) and not played_only  # the no_shows column comes only with something to mark
+    marks = [(column, events) for column, events in (  # a column comes only with something to mark
+        ("no_shows", set() if played_only else missed), ("dqd_after_playing", left)) if events]
     each = [[r[0], event_name(r[1], r[2]), f"{r[3]} (crew battle)" if r[4] == "crew_battle" else r[3], r[5],
-             *([int(r[7] in missed)] if marked else [])] for r in listed]
+             *(int(r[7] in events) for _, events in marks)] for r in listed]
     tally, bests = [], []  # the whole record's: how often each placement happened, and where the best was
     if top is None and listed:
-        absent = Counter((r[3], r[5]) for r in listed if r[7] in missed)
-        tally = [[*at, n, *([absent[at]] if marked else [])]
+        times = [Counter((r[3], r[5]) for r in listed if r[7] in events) for _, events in marks]
+        tally = [[*at, n, *(t[at] for t in times)]
                  for at, n in sorted(Counter((r[3], r[5]) for r in listed).items())]
         for m in modes:
             placed = [r for r in listed if r[3] == m]
@@ -591,10 +619,10 @@ def player_results(query, tools, player_id, top=None, mode=None, year=None, even
         table("the first and the latest of them in each mode", ["which", "mode", "date", "event", "placement"], ends)
         if ends else None,
         table("how many times each placement happened, by mode: counted, so don't count the list's rows",
-              ["mode", "placement", "times", *(["no_shows"] if marked else [])], tally) if tally else None,
+              ["mode", "placement", "times", *(column for column, _ in marks)], tally) if tally else None,
         table("the results at the best placement in each mode, newest first, ties included",
               ["mode", "placement", "date", "event"], bests) if bests else None,
-        table("each of them, oldest first", ["date", "event", "mode", "placement", *(["no_shows"] if marked else [])],
+        table("each of them, oldest first", ["date", "event", "mode", "placement", *(column for column, _ in marks)],
               each, optional=True)
         if each else None], query.ran, player={"player_id": player, "name": name}, event=found and found.about)
 
@@ -2020,7 +2048,9 @@ TEMPLATES = {t.name: t for t in (
         " for a player's stats, record, profile or card, their best placement and where, or how often they placed"
         " each way. Use top for their wins, titles or majors alone (top 1),"
         " medals (top 3) or top 8s (top 8), and narrow it to a mode, a year, a time window (since, until), a region, or"
-        " an event or series ('worlds', 'bcx 2024') when the question does. played_only leaves out the no-shows, for a question that doesn't count DQs."
+        " an event or series ('worlds', 'bcx 2024') when the question does."
+        " It marks the events they DQ'd from, as a no-show or after playing: use it with the event for whether they DQ'd"
+        " there. played_only leaves out the no-shows, for a question that doesn't count DQs."
         " With top, it counts only those results, not the player's whole record.",
         {"player_id": {"type": "integer", "description": "the player's player_id, from resolve_player"},
          "top": {"type": "integer", "description": "keep results placed this or better: 1 for wins, 3 for medals, 8 for"
