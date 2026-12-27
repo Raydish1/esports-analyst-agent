@@ -108,7 +108,7 @@ For a change to the fetcher, run its tests. `python ingest/crawl.py status` show
 
 Give the user the command and what it costs, and wait for their yes:
 
-- **An evaluation with a model**, such as `py -3.14 eval/harness.py run --ids q13 q22 --seeds 0 --backend gemini`. The 45 questions at three seeds take about 380 Gemini requests, or 35 to 55 minutes on the Ollama server. `eval/conversations.py run` and `eval/audit.py run` play the conversations and the audit set on Ollama.
+- **An evaluation with a model**, such as `py -3.14 eval/harness.py run --ids q13 q22 --seeds 0 --backend gemini`. The 45 questions at three seeds (`--existing --seeds 0 1 2`) take about 350 to 400 requests of one Gemini model's 500 a day, or 35 to 55 minutes on the Ollama server. A Gemini run paces itself, never saves a refused question as a wrong answer, and stops when the day's requests are gone; `--run <run ID>` resumes it. `eval/conversations.py run` and `eval/audit.py run` play the conversations and the audit set on Ollama.
 - **A fetch**: any `ingest/crawl.py` stage other than `status`.
 - **A deploy**: `fly deploy`, a new data bundle, or a change to Fly's secrets.
 - **A frozen snapshot**: `python ingest/build.py freeze <name>`. A name can't be used twice.

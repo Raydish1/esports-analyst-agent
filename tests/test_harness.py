@@ -12,7 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "eval"))
 sys.path.insert(0, str(ROOT / "agent"))
 import result_checks as checks  # noqa: E402
+import gemini_chat  # noqa: E402
 import harness  # noqa: E402
+import react  # noqa: E402
 import retrieval  # noqa: E402
 from names import normalize  # noqa: E402
 
@@ -470,6 +472,95 @@ class NewChecksTest(unittest.TestCase):
         self.assertEqual(page[2], "Of 2 runs, the number check flags 1 final answers and the name filter 2 run_sql queries.")
         self.assertIn("## x01 seed 0: When did the final start?", page)
         self.assertNotIn("## x01 seed 1: When did the final start?", page)  # 19:27 is the set's UTC start
+
+
+class FakeGemini:
+    """gemini_chat.GeminiChat on a fake clock: two seconds a reply, and the errors given, in order, before one."""
+
+    def __init__(self, *errors):
+        self.now, self.errors, self.sent, self.log = 0.0, list(errors), [], []
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def make(self, gate):
+        def chat(messages, **options):
+            settle = gate()
+            self.sent.append(self.now)
+            self.now += 2
+            if self.errors:
+                raise self.errors.pop(0)
+            settle(11_000)
+            return {"message": {"content": "Hello."}}
+        chat.describe = lambda: {"backend": "gemini"}
+        return chat
+
+    def paced(self, model="gemini-3.1-flash-lite"):
+        return harness.PacedGemini(model, self.make, self.sleep, lambda: self.now, self.log.append)
+
+
+class PacedGeminiTest(unittest.TestCase):
+    MINUTE = staticmethod(lambda: gemini_chat.RateLimited("x", retry_after=40, kind="minute"))
+    QUESTIONS = [{"id": f"q{n}", "set": "existing", "question": "hello"} for n in (1, 2)]
+
+    def saved(self, fake, folder, run_id="r"):
+        """The traces a run on the fake saves."""
+        def answer(question, tools, ask, log, retriever, **model):
+            try:
+                ask([], **model)
+                outcome = "answered"
+            except gemini_chat.RateLimited as e:  # as react's loop keeps an API failure
+                outcome = f"request error at step 1: {e}"
+            return {"outcome": outcome, "answer": "", "steps": [], "steps_used": 1, "model_seconds": 0}
+        chat = fake.paced()
+        with mock.patch.object(harness, "RAW", Path(folder)), mock.patch.object(harness, "PacedGemini", return_value=chat), \
+                mock.patch.object(harness.time, "sleep", fake.sleep), mock.patch.object(react, "run", answer), \
+                mock.patch.object(react, "Tools"), mock.patch.object(react, "load_env"), \
+                mock.patch.object(react, "run_header", return_value={}), \
+                mock.patch.object(react, "markdown", return_value=""):
+            harness.run(self.QUESTIONS, [0], False, run_id, log=fake.log.append, model="gemini-3.1-flash-lite",
+                        backend="gemini")
+        text = Path(folder) / run_id / "traces.jsonl"
+        return [json.loads(line) for line in text.read_text(encoding="utf-8").splitlines()] if text.exists() else []
+
+    def test_no_minute_sends_more_than_the_pools_share(self):
+        fake = FakeGemini()
+        chat = fake.paced()
+        for _ in range(40):
+            chat([])
+        self.assertLessEqual(max(sum(t <= s < t + 60 for s in fake.sent) for t in fake.sent), 12)
+        self.assertLess(fake.now, 40 / 12 * 60 + 5)  # and it waits no longer than it needs
+
+    def test_a_refusal_for_the_minute_waits_as_asked_and_sends_the_request_again(self):
+        fake = FakeGemini(self.MINUTE())
+        self.assertEqual(fake.paced()([])["message"]["content"], "Hello.")
+        self.assertGreaterEqual(fake.sent[1] - fake.sent[0], 40)
+
+    def test_a_used_up_day_stops_by_its_own_count_or_googles(self):
+        with self.assertRaises(harness.DayUsed):
+            FakeGemini(gemini_chat.RateLimited("x", kind="day")).paced()([])
+        fake = FakeGemini()
+        chat = fake.paced()
+        with self.assertRaises(harness.DayUsed):
+            for _ in range(500):
+                chat([])
+        self.assertEqual(len(fake.sent), 480)
+
+    def test_a_model_with_no_known_limits_is_refused(self):
+        with self.assertRaises(ValueError):
+            harness.PacedGemini("gemini-unknown", FakeGemini().make)
+
+    def test_a_question_refused_past_the_retries_is_asked_again_and_never_saved_as_failed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            traces = self.saved(FakeGemini(*(self.MINUTE() for _ in range(harness.TRIES))), folder)
+        self.assertEqual([(t["id"], t["outcome"]) for t in traces], [("q1", "answered"), ("q2", "answered")])
+
+    def test_a_used_up_day_saves_nothing_for_its_question_and_the_run_resumes_there(self):
+        with tempfile.TemporaryDirectory() as folder:
+            stopped = FakeGemini(gemini_chat.RateLimited("x", kind="day"))
+            self.assertEqual(self.saved(stopped, folder), [])
+            self.assertIn("2 to go", stopped.log[-1])
+            self.assertEqual([t["id"] for t in self.saved(FakeGemini(), folder)], ["q1", "q2"])
 
 
 class HeldOutLeakTest(unittest.TestCase):

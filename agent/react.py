@@ -2047,7 +2047,8 @@ def run_header(run_id, model=MODEL, think=True, seeds=(0,), max_steps=MAX_STEPS,
                backend=None):
     """What a run or a session was made with: the model and its server, the options, the snapshot, and how it
     retrieved examples (examples_header). backend is another backend than Ollama's, which says how it asks
-    (anthropic_chat.AnthropicChat.describe); the Ollama server then serves only the examples' embeddings."""
+    (anthropic_chat.AnthropicChat.describe); the Ollama server then serves only the examples' embeddings, or nothing
+    when those are Gemini's (providers.retrieval_header, whose store is memory)."""
     snapshot = sqlite3.connect(SNAPSHOT.resolve().as_uri() + "?mode=ro", uri=True)
     build = dict(snapshot.execute("SELECT key, value FROM build_info WHERE key IN ('build_id', 'code_commit')"))
     snapshot.close()
@@ -2057,7 +2058,8 @@ def run_header(run_id, model=MODEL, think=True, seeds=(0,), max_steps=MAX_STEPS,
     else:
         options = backend.describe()
         variant = options["backend"]
-    served = ollama("/api/version")["version"] if backend is None or examples != "off" else "not used"
+    local = backend is None or examples != "off" and examples.get("store") != "memory"
+    served = ollama("/api/version")["version"] if local else "not used"
     return {"run": run_id, "title": title or f"ReAct prototype traces: run {run_id}", "ollama": served, "model": model,
             "variant": variant, "think": think, "seeds": list(seeds), "options": options, "max_steps": max_steps,
             "sql_seconds": SQL_SECONDS, "token_budget": TOKEN_BUDGET,

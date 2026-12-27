@@ -3,6 +3,7 @@ score each run by the stage that failed first, and report by group, shape, categ
 
     py -3.14 eval/harness.py run --ids q13 h09 q35 --seeds 0           a few questions, retrieval on
     py -3.14 eval/harness.py run --all --seeds 0 1 2                    every question, retrieval on
+    py -3.14 eval/harness.py run --existing --seeds 0 1 2 --backend gemini   the 45 questions on a free Gemini model
     py -3.14 eval/harness.py run --near-clean --seeds 0 1 2 --examples off
     python eval/harness.py score RUN [RUN ...]                          stages 1 and 2, and a judgments draft
     python eval/harness.py report RUN [RUN ...]                         the tables, with raw counts
@@ -371,13 +372,63 @@ def kept(entry, fresh, record):
 
 # Running
 
+class DayUsed(Exception):
+    """The model's free requests for today are used up: the run stops, to be resumed after midnight Pacific."""
+
+
+class PacedGemini:
+    """react.chat's stand-in on one free Gemini model, kept under its limits as the web app's pool keeps it (pool.Quota:
+    12 of the 15 requests a minute, which leaves the live site some). A request Google refuses for the minute waits as
+    long as it asks and goes again, up to TRIES times. DayUsed when the day's requests are gone, by its own count or by
+    Google's word."""
+
+    def __init__(self, model, chat=None, sleep=time.sleep, clock=time.monotonic, log=print):
+        import gemini_chat
+        import pool
+        self.limited, self.full = gemini_chat.RateLimited, pool.Full
+        self.member = next((m for m in pool.MEMBERS if m.id == model and m.backend == "gemini"), None)
+        if self.member is None:
+            raise ValueError(f"No known limits for {model!r}: use one of the Gemini models in pool.MEMBERS.")
+        self.quota = pool.Quota(self.member.limits, clock)
+        self.ticket = pool.Ticket(self.member, pool.Cost(0, 0))
+        self.tokens, self.sleep, self.log = pool.PER_REQUEST, sleep, log
+        self.chat = (chat or gemini_chat.GeminiChat)(gate=self.gate)
+
+    def gate(self):
+        """Wait for room and count the request; the result settles its real input tokens."""
+        while isinstance(entry := self.quota.take(self.ticket, self.tokens), self.full):
+            if entry.kind == "day":
+                raise DayUsed(f"{self.member.id}: {self.quota.used} requests sent today, the most a run may use")
+            self.sleep(max(0.5, entry.wait))
+        return lambda tokens: self.quota.settle(entry, tokens)
+
+    def __call__(self, messages, **options):
+        for attempt in range(1, TRIES + 1):
+            try:
+                return self.chat(messages, **options)
+            except self.limited as e:
+                if e.kind == "day":
+                    raise DayUsed(f"{self.member.id}: Google says the day's requests are used") from None
+                if attempt == TRIES:
+                    raise
+                wait = e.retry_after or WAIT
+                self.log(f"  refused for the {e.kind}; waiting {wait:.0f} s")
+                self.quota.pause(wait)
+
+    def describe(self):
+        caps = self.quota.caps
+        return {**self.chat.describe(), "paced": {"rpm": caps.rpm, "tpm": caps.tpm, "rpd": caps.rpd}}
+
+
 def run(questions, seeds, examples_on, run_id=None, log=print, model=None, templates=True, backend="ollama",
         pipeline="single"):
     """Ask every question once per seed, appending each trace as it finishes; a rerun with the same run_id resumes.
     model is the backend's default unless given (react.MODEL on Ollama): everything else stays as the agent has it,
     for a model comparison. Without templates, the agent has run_sql and the views only (react.Tools(templates=False):
     arm B of the Sonnet experiment). backend "anthropic" asks the Messages API (agent/anthropic_chat.py), with
-    ANTHROPIC_API_KEY from .env; the API has no seed, so a seed only labels the run. pipeline "three-agent" answers
+    ANTHROPIC_API_KEY from .env; the API has no seed, so a seed only labels the run. backend "gemini" asks one free
+    Gemini model at its pace (PacedGemini) and finds examples with Gemini's embedding, as the live site does; a question
+    whose request failed is asked again and never saved as a wrong answer, and a used-up day ends the run. pipeline "three-agent" answers
     with Checkpoint 5's analyst, reporter and verifier (agent/pipeline.py), on Ollama, instead of the single agent."""
     import react
     react.load_env()
@@ -393,18 +444,24 @@ def run(questions, seeds, examples_on, run_id=None, log=print, model=None, templ
         model = model or anthropic_chat.MODEL
     elif backend == "gemini":  # the Gemini API (agent/gemini_chat.py), GEMINI_API_KEY from .env
         import gemini_chat
-        chat = gemini_chat.GeminiChat()
         model = model or gemini_chat.MODEL
+        chat = PacedGemini(model, log=log)
     else:
         chat, model = react.chat, model or react.MODEL
-    retriever = react.retriever_or_exit(examples_on, lambda message: sys.exit(message))
+    if backend == "gemini":
+        import providers
+        retriever = providers.retriever(examples_on, lambda message: sys.exit(message), embed="gemini")
+        examples = providers.retrieval_header(examples_on, embed="gemini")
+    else:
+        retriever = react.retriever_or_exit(examples_on, lambda message: sys.exit(message))
+        examples = react.examples_header(examples_on)
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = RAW / run_id
     out.mkdir(parents=True, exist_ok=True)
     path = out / "traces.jsonl"
     done = {(t["id"], t["seed"]) for t in map(json.loads, path.read_text(encoding="utf-8").splitlines())} if path.exists() else set()
     header = react.run_header(run_id, model=model, seeds=seeds, title=f"Evaluation harness: run {run_id}",
-                              examples=react.examples_header(examples_on), backend=None if backend == "ollama" else chat)
+                              examples=examples, backend=None if backend == "ollama" else chat)
     header["backend"] = backend
     header["arm"] = "on" if examples_on else "off"
     header["templates"] = "on" if templates else "off"
@@ -418,7 +475,13 @@ def run(questions, seeds, examples_on, run_id=None, log=print, model=None, templ
             try:
                 trace = answer(q["question"], tools, ask=chat, retriever=retriever, log=lambda *_: None,
                                model=model, think=True, seed=seed)
+                if backend == "gemini" and trace["outcome"].startswith("request error"):
+                    raise OSError(trace["outcome"])  # the loop keeps an API failure as the outcome
                 break
+            except DayUsed as e:
+                log(f"Stopped at {q['id']} seed {seed}, {len(todo) - n + 1} to go: {e}. After midnight Pacific, resume"
+                    f" with --run {run_id} and the same options.")
+                return run_id
             # the server unreachable or timed out, or a reply cut off
             except (OSError, ValueError, http.client.HTTPException) as e:
                 if attempt == TRIES:
@@ -796,6 +859,7 @@ def main():
     pick = go.add_mutually_exclusive_group(required=True)
     pick.add_argument("--ids", nargs="+", help="question ids, such as q13 h09")
     pick.add_argument("--all", action="store_true", help="every question of both sets")
+    pick.add_argument("--existing", action="store_true", help="the 45 existing questions, the regression check")
     pick.add_argument("--near-clean", action="store_true", help="the held-out set and the near-clean existing questions")
     go.add_argument("--seeds", nargs="+", type=int, default=[0])
     go.add_argument("--examples", choices=["on", "off"], default="on")
@@ -851,6 +915,8 @@ def main():
             if unknown:
                 parser.error(f"no question {sorted(unknown)}")
             chosen = [q for q in questions if q["id"] in args.ids]
+        elif args.existing:
+            chosen = [q for q in questions if q["set"] == "existing"]
         elif args.near_clean:
             chosen = [q for q in questions if q["set"] == "heldout" or q["id"] in NEAR_CLEAN]
         else:
