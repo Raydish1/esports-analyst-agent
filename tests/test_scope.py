@@ -47,6 +47,12 @@ class ScopeTest(Fixture):
         self.assertEqual(self.lacks("most 2v2 wins in 2024", "rank_players", by="wins", mode="2v2"), ["names 2024"])
         self.assertEqual(self.lacks("who won bcx in 2022", "event_results", event="bcx"), ["names 2022"])
         self.assertEqual(self.lacks("most wins in north america", "rank_players", by="wins", region="NA"), [])
+        several = "restrict it to only NA, SA, and EU"
+        self.assertEqual(self.lacks(several, "longest_spans"), ["names North America, South America, Europe"])
+        self.assertTrue(self.lacks(several, "longest_spans", region="na, sea"))
+        for region in ("na, sa, eu", "eu"):  # all of them together, or one of them, to compare
+            self.assertEqual(self.lacks(several, "longest_spans", region=region), [], region)
+        self.assertTrue(self.lacks("most wins in NA", "rank_players", by="wins", region="na, eu"))
         self.assertEqual(self.lacks("most wins in north america", "rank_players", by="wins"), ["names North America"])
         self.assertEqual(self.lacks("top 8 of winters 2023 na", "event_results", event="winters 2023 na"), [])
 

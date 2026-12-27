@@ -65,7 +65,8 @@ from number_check import (Claim, Evidence, Window, claims as number_claims, left
                           without)
 from templates import PLAYER_ARGUMENTS, TEMPLATES  # noqa: E402
 from tools import (CONFIDENT, SNAPSHOT, SQL_SECONDS, TOKEN_BUDGET, EventResolver, Resolver, connect,  # noqa: E402
-                   has_records, has_rounds, mixed_conditions, name_filters, player_ids, run_sql, tables)
+                   has_records, has_rounds, mixed_conditions, name_filters, player_ids, region_guesses,
+                   run_sql, tables)
 
 MODEL = "qwen3:30b"  # the web app reads it too (app/server/runner.py on claude/web-app)
 OPTIONS = {"num_ctx": 32768, "num_predict": 8192}  # plus the seed. The comparison's 16,384-token context is too small
@@ -108,6 +109,7 @@ Choosing a tool
   - whom a player beat or lost to at an event, or their sets there (result="lost" for the losses): player_sets
   - the most dominant win, a player's or an event's, or who won without dropping a game (flawless): dominant_wins
   - the longest win streak, or the most tournaments won in a row or consecutively: win_streaks
+  - who has been at the top, winning or getting top 3s for the longest time, or how long one player has: longest_spans
   - the longest runs to a win, every set the winner played counted (both brackets, every phase): dominant_wins with
     by="sets"{rounds_choice}{records_choice}
   - a player's career earnings, or the top earners: run_sql on v_career_earnings, one figure per player (a player with
@@ -122,7 +124,7 @@ Choosing a tool
 
 Reading the question
 - Pass the question's scope to every call it applies to: its mode (1v1 or 2v2), a year, a time window (since,
-  until) and a region. A template call that leaves out one the question names isn't run, and its error says why.
+  until) and a region, or several ('na, sa, eu'). A template call that leaves out one the question names isn't run, and its error says why.
 - A word the question leaves open (best, strongest, top, greatest, most successful, right now, recently): take the
   reading the data supports best, pass it in the calls, and say in the answer which reading you took, such as "by
   official 1v1 wins since 2025-10-01" or "by the official Power Rankings of 2026-10-02". A word with a definition
@@ -207,7 +209,9 @@ Views
   for a year held as several regional championships (worlds 2020 and 2021, five each): an answer that counts titles
   says whether it counted them.
 - v_no_shows(player_id, event_id, competition_key, mode, placement, tournament_name, event_name, start_date): the rows
-  of v_results where the player never played a set: DQs and forfeits only. Always filter it by player_id.{rounds_view}{records_view}
+  of v_results where the player never played a set: DQs and forfeits only. Always filter it by player_id.
+- v_event_regions(event_id, region): each official event's region: na, eu, sa, brz, sea, aus, mena or jpn, or NULL for a
+  global event such as Worlds. For events in some regions, join it on event_id: never look for a region with LIKE.{rounds_view}{records_view}
 
 Views that hold each pairing more than once
 - v_head_to_head_1v1 holds every pairing twice, once from each player's side. The row with player_id = A and
@@ -284,7 +288,7 @@ SQL_CHOOSING = """
 SQL_PROMPT = [
     ("the templates answer\nthe most common questions with tested queries, and run_sql queries", "and run_sql queries"),
     ("Pass the question's scope to every call it applies to: its mode (1v1 or 2v2), a year, a time window (since,\n"
-     "  until) and a region. A template call that leaves out one the question names isn't run, and its error says why.",
+     "  until) and a region, or several ('na, sa, eu'). A template call that leaves out one the question names isn't run, and its error says why.",
      "Pass the question's scope to every query it applies to: its mode (1v1 or 2v2), a year, a time window and a\n"
      "  region."),
     (' or "by the official Power Rankings of 2026-10-02"', ""),
@@ -679,6 +683,12 @@ class Tools:
         if name == "run_sql":
             value = arguments.get("query")
             if isinstance(value, str) and value.strip():
+                guesses = region_guesses(value, self.events)
+                if guesses:
+                    return {"error": f"{listed(guesses)} matches letters inside other words ('Australia' and 'Final' hold"
+                                     " 'na') and misses names written another way. v_event_regions has every event's"
+                                     " region: join it on event_id and filter on region, as in region IN ('na', 'eu'), or"
+                                     " pass region to a template that takes it."}
                 return self.pointed(run_sql(value, self.path))
             return {"error": "run_sql takes one argument, query: one SQLite SELECT statement"}
         if name in TEMPLATES and name in self.names:
@@ -698,8 +708,8 @@ class Tools:
         if kind == "table" and name in self.names:
             return {"error": f"{error}. {name} is a tool, not a table: call it."}
         if kind == "column" and name == "region":
-            return {"error": f"{error} No table has an event's region: pass region to a template that takes it, such as"
-                             " rank_players or player_results."}
+            return {"error": f"{error} An event's region is in v_event_regions(event_id, region): join it on event_id, or"
+                             " pass region to a template that takes it, such as rank_players or player_results."}
         return result
 
 

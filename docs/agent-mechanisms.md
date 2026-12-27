@@ -502,6 +502,10 @@ The user then approved the two proposals that followed (in the log):
   reads "last place" as 0-2, and its note makes the answer say so.
 - **No-shows** (M2, M3). `player_results` marks the placements of a player who never played a set (`v_no_shows`), and
   `played_only` leaves them out. `claim_check.unfiltered_dqs` sends back "excluding DQs" when no lookup did that.
+- **Regions** (M2). `region` takes one or several, and `v_event_regions` gives `run_sql` each event's region. A query that
+  looks for a region with LIKE in an event's name is refused (`tools.region_guesses`), since "Final" holds "na".
+- **Time at the top** (M2). `longest_spans` ranks players by the time from first to latest medal, win or top 8, with the
+  count and the longest gap, because a long span can rest on few results.
 - **Schema lookups** (M2). The model may read `sqlite_master` and the like, and a wrong column or table is answered with
   the real ones. It used to guess names until its steps ran out.
 - **The last step** (M4). When the last step is still a tool call, `Conversation.closing()` asks again with the history

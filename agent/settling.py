@@ -328,13 +328,13 @@ KEEP_PAIRS = "their pair's figures by it (head_to_head for two opponents, team_r
 
 def ranking(name, arguments):
     """A ranking call's measure as the note writes it ("rank_players by medals, in 2v2"), or "" for another call."""
-    if name not in ("rank_players", "rank_pairs"):
+    if name not in ("rank_players", "rank_pairs", "longest_spans"):
         return ""
     of = str(arguments.get("of") or "opponents") if name == "rank_pairs" else ""
     if name == "rank_players" and arguments.get("placement"):
         by = f"placement {arguments['placement']}"
     else:
-        by = str(arguments.get("by") or ("events" if of == "teammates" else "sets" if of else "wins"))
+        by = str(arguments.get("by") or ("medals" if name == "longest_spans" else "events" if of == "teammates" else "sets" if of else "wins"))
     scope = [f"in {arguments['mode']}"] if arguments.get("mode") else []
     scope += [f"{k} {arguments[k]}" for k in ("year", "since", "until", "region", "event") if arguments.get(k)]
     return f"{name}{f' of {of}' if of else ''} by {by}" + (f", {', '.join(scope)}" if scope else "")

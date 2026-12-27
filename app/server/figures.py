@@ -336,7 +336,7 @@ class Cards:
             for r in t.get("rows") or []:
                 c = dict(zip(t["columns"], r))
                 rows.append(row(c["rank"], [c["player_id"]], [c["player"]], c[by]))
-            place = f"{args['region']} ".upper() if args.get("region") else ""  # as the model wrote it: "na"
+            place = regions_said(args.get("region"))  # as the model wrote it: "na"
             when = f" IN {args['year']}" if args.get("year") else ""
             title = f"MOST OFFICIAL {place}{(mode + ' ') if mode else ''}{what}{when}"
         elif name == "rank_records":
@@ -347,10 +347,23 @@ class Cards:
             for r in t.get("rows") or []:
                 c = dict(zip(t["columns"], r))
                 rows.append(row(c["rank"], [c["player_id"]], [c["player"]], c[by], f"{c['tournaments']} TOURNAMENTS"))
-            place = f"{args['region']} ".upper() if args.get("region") else ""
+            place = regions_said(args.get("region"))
             title = (f"MOST {place}{(mode + ' ') if mode else ''}{by.removeprefix('went ')} FINISHES"
                      + (f" IN {args['year']}" if args.get("year") else ""))
             unit = "TIMES"
+        elif name == "longest_spans":
+            t = table_with(out, "rank", "player", "player_id", "span_years", "first", "latest")
+            by = next((c for c in (t or {}).get("columns", []) if c in ("wins", "medals", "top8s", "top16s", "top32s")), None)
+            if not by or args.get("player_id"):
+                return None
+            what = {"wins": "WINS", "medals": "TOP 3S"}.get(by, f"TOP {by[3:].upper()}")
+            for r in t.get("rows") or []:
+                c = dict(zip(t["columns"], r))
+                rows.append(row(c["rank"], [c["player_id"]], [c["player"]], c["span_years"],
+                                f"{c[by]} {what}, {c['first'][:4]} TO {c['latest'][:4]}"))
+            place = regions_said(args.get("region"))
+            title = f"LONGEST SPAN OF {place}{(mode + ' ') if mode else ''}{what}"
+            unit = "YEARS"
         elif name == "power_rankings":
             t = table_with(out, "rank", "player", "points", "region")
             if not t:
@@ -634,7 +647,7 @@ class Cards:
             cards.insert(0, board)  # a list answer: the leaderboard first, an event's sets or final after it
         return cards[:MOST]
 
-    LISTS = ("rank_players", "rank_records", "power_rankings", "event_results", "rank_pairs")
+    LISTS = ("rank_players", "rank_records", "longest_spans", "power_rankings", "event_results", "rank_pairs")
 
     def board(self, trace):
         """The leaderboard for the turn's last list call that makes one (leaderboard), or None."""
@@ -645,6 +658,11 @@ class Cards:
                 card = data and self.leaderboard(call["name"], arguments(call), data)
                 last = card or last
         return last
+
+
+def regions_said(value):
+    """A call's region argument as a card's title has it: "NA, SA, EU " for 'na,sa,eu', "" for none."""
+    return ", ".join(p.strip() for p in str(value).split(",")).upper() + " " if value else ""
 
 
 def event_about(row):

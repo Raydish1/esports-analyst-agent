@@ -124,6 +124,7 @@ class CuesTest(Fixture):
         self.assertEqual(ranked.ranking, "rank_players by medals, in 2v2")
         self.assertEqual(settling.ranking("rank_players", {"placement": 7, "region": "na"}),
                          "rank_players by placement 7, region na")
+        self.assertEqual(settling.ranking("longest_spans", {"region": "na"}), "longest_spans by medals, region na")
         settled = self.settle("what about cody travis and raydish?", ranked)
         self.assertIn('This continues the previous question, "top 5 2v2 players", a ranking (rank_players by medals, in'
                       ' 2v2), now about Cody Travis (player_id 21) and Raydish (player_id 11): keep its measure, each'

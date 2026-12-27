@@ -2,6 +2,34 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-26: regions in queries, and the longest time at the top
+
+**What it asked.** The user asked the live site who has been getting top 3s for the longest time, then "only NA, SA and
+EU" and "just NA". No template had that ranking, no table has an event's region, and the templates took one region
+only. So the model matched letters in event names: `LIKE '%NA%'` takes "Australia" and "Final". For NA, 91 of its 232
+events were wrong. For the three regions, it missed 146 of 365. One follow-up applied no region at all.
+
+**What changed.**
+- `v_event_regions` has each official event's region, NULL for a global event. It's a temporary table filled on
+  connecting, from the same reading of names the templates use, so no build needs it.
+- A `run_sql` query that looks for a region with LIKE in an event's name is refused, and the error names the table.
+- `region` takes several regions ("na, sa, eu") in every template that narrows by it. The scope check asks for them all,
+  or one at a time to compare them.
+- `longest_spans` is new: players by the time from their first to their latest medal (or win, top 8, 16 or 32), with how
+  many they have and the longest gap between two. It has a page label, a leaderboard card and an MCP entry.
+- A region's condition is written `+event_id IN (...)`. Without the +, `rank_players` by wins in two regions ran past 30
+  seconds, because SQLite looked each event up first. With it, it takes 0.5 seconds.
+
+**Results.** On the build 20261226T231951Z, with Gemini's free models, one run each:
+- Both of the user's conversations are right in order, against figures worked out apart from the tools. In NA: Boomie 7.1
+  years, gdsandstorm 7.0, Phazon and Cody Travis 5.8, megD 5.4.
+- Of 1,144 recorded queries, the new refusal stops 9, and all 9 were guessing at a region.
+- 61 result checks and 38 examples pass, and the replay of the 135 final runs flags nothing.
+- One answer wrote "11 in 1v1" for gdsandstorm's 11 wins in 2v2. That isn't fixed.
+
+**Decided.** The user asked for it, and to deploy it with the no-show fix. "At the top" alone is read as the top 3. A
+region is where the event was, not where a player is from.
+
 ## 2026-12-26: no-shows, and answers that say "excluding DQs"
 
 **What it asked.** The user asked the live site how often Boomie got each placement, and for the ones outside the top 32

@@ -82,6 +82,8 @@ BEST_LISTED = 10  # the results at a player's best placement, newest first: a ch
 NO_FILTER = {"", "all", "any", "every", "everything", "both", "overall", "total", "none", "*", "all events", "every event",
              "any event", "all modes", "both modes", "all years", "any year", "1v1 and 2v2", "1v1 & 2v2", "all time",
              "lifetime", "career"}
+REGION = {"type": "string", "description": "these regions' events only: na, eu, sa, brz, sea, aus, mena or jpn, or several,"
+                                           " as in 'na, sa, eu'"}  # the region argument of every template that narrows by it
 FILTERS = ("event", "mode", "year", "since", "until", "region")
 
 
@@ -336,7 +338,7 @@ def day(value, name, last=False):
 @dataclass
 class Narrowing:
     """What a call narrows the results to besides its players and mode: a calendar year, a time window (since and
-    until, each day included), a region (its code and event_ids), and the events an event name means, as the
+    until, each day included), regions (their codes and event_ids), and the events an event name means, as the
     conditions on a result (where) and the words its scope says them in (said)."""
     year: int | None = None
     since: str | None = None
@@ -348,7 +350,8 @@ class Narrowing:
         out = [f"substr({alias}.start_date, 1, 4) = '{self.year}'"] if self.year else []
         out += [f"{alias}.start_date >= '{self.since}'"] if self.since else []
         out += [f"{alias}.start_date <= '{self.until}'"] if self.until else []
-        out += [f"{alias}.event_id IN ({', '.join(quoted(e) for e in sorted(self.region[1])) or 'NULL'})"] if self.region else []
+        # The + keeps SQLite from looking each of a region's events up first: with two regions, a ranking then took over 30 s
+        out += [f"+{alias}.event_id IN ({', '.join(quoted(e) for e in sorted(self.region[1])) or 'NULL'})"] if self.region else []
         return out + ([f"{alias}.event_id IN ({in_ids(self.found.events)})"] if self.found else [])
 
     @property
@@ -357,14 +360,15 @@ class Narrowing:
                   f"since {self.since}" if self.since else f"until {self.until}" if self.until else None)
         n = len(self.found.events) if self.found else 0
         return ([f"in {self.year}"] if self.year else []) + ([window] if window else []) + (
-            [f"at {REGIONS[self.region[0]]}'s events"] if self.region else []) + (
+            [f"at the events of {joined([REGIONS[c] for c in self.region[0]])}"] if self.region else []) + (
             [f"at the event the name means" if n == 1 else f"at the {n} events the name means"] if self.found else [])
 
     @property
     def notes(self):
         """What an answer must say about the narrowing: a region counts only the events whose names name it."""
-        return [f"region counts the {len(self.region[1])} events whose names name {REGIONS[self.region[0]]}: global"
-                " events, such as Worlds and the BCX finals, are in no region. Say so."] if self.region else []
+        return [f"region counts the {len(self.region[1])} events whose names name {joined([REGIONS[c] for c in self.region[0]])}: global"
+                " events, such as Worlds and the BCX finals, are in no region. It's where the results were, not where a"
+                " player is from. Say so."] if self.region else []
 
     def __bool__(self):
         return bool(self.year or self.since or self.until or self.found or self.region)
@@ -377,10 +381,10 @@ def narrowing(tools, year=None, since=None, until=None, event=None, region=None)
     until = None if until is None else day(until, "until", last=True)
     if since and until and since > until:
         raise Refused(f"since ({since}) is after until ({until}): the window would be empty")
-    place = None if region is None else tools.events.region(region)
+    place = None if region is None else tools.events.regions(region)
     if region is not None and place is None:
-        raise Refused(f"region is one of {', '.join(REGIONS)}, or a name for one ('north america', 'oce'), not"
-                      f" {region!r}")
+        raise Refused(f"region is one of {', '.join(REGIONS)}, a name for one ('north america', 'oce'), or"
+                      f" several with commas between them, not {region!r}")
     return Narrowing(year, since, until, None if event is None else match_events(tools, event), place)
 
 
@@ -1453,6 +1457,58 @@ def win_streaks(query, tools, top=5, mode=None, player_id=None, year=None, since
                        player=player and {"player_id": player, "name": name}, event=narrow.found and narrow.found.about)
 
 
+# longest_spans
+
+def longest_spans(query, tools, by="medals", top=5, mode=None, player_id=None, min_results=None, year=None, since=None,
+                  until=None, region=None, event=None):
+    """How long players have been placing at the top: the time from each one's first win, medal or top 8 to their latest.
+    Live, "getting top 3 for the longest amount of time" had only hand-written SQL, whose follow-ups for NA, SA and EU
+    guessed at regions (2026-12-26). A span can rest on two results years apart, so each row has its results and the
+    longest time between two of them."""
+    by, top = one_by(by), whole(top, "top")
+    mode = None if mode is None else one_mode(mode)
+    least = 2 if min_results is None else max(2, whole(min_results, "min_results"))
+    narrow = narrowing(tools, year, since, until, event, region)
+    if narrow.found and not narrow.found.usable:
+        return unanswered("longest_spans", narrow.found, query)
+    player, name, given = person(tools, player_id) if player_id is not None else (None, None, None)
+    where, scope = conditions(mode, narrow)
+    where = [f"r.player_id = {player}"] * bool(player) + [f"r.placement <= {BY[by]}", "r.start_date IS NOT NULL"] + where
+    rows = query.rows(
+        "WITH kept AS (SELECT r.player_id, r.start_date, julianday(r.start_date) - LAG(julianday(r.start_date)) OVER"
+        f" (PARTITION BY r.player_id ORDER BY r.start_date) AS gap FROM v_results r WHERE {' AND '.join(where)}),"
+        " spans AS (SELECT player_id, MIN(start_date) AS first, MAX(start_date) AS latest, julianday(MAX(start_date))"
+        " - julianday(MIN(start_date)) AS days, COUNT(*) AS results, MAX(gap) AS gap FROM kept GROUP BY player_id"
+        f" HAVING results >= {least} AND days > 0), ranked AS (SELECT *, RANK() OVER (ORDER BY days DESC) AS rank FROM spans)"
+        " SELECT ranked.rank, p.name, ranked.player_id, ROUND(days / 365.25, 1), first, latest, results,"
+        f" ROUND(gap / 365.25, 1) FROM ranked JOIN players p ON p.player_id = ranked.player_id WHERE ranked.rank <= {top}"
+        " ORDER BY ranked.rank, p.name")
+    listed, left = [], []
+    for members in tie_groups(rows):  # a tie is listed whole or counted, never split
+        (left if left or listed and len(listed) + len(members) > RANKED_AT_MOST else listed).extend(members)
+    what = CUTS[BY[by]]
+    notes = ((narrow.found.notes + status_notes(query, narrow.found.events)) if narrow.found else []) + narrow.notes
+    if given != player:
+        notes.append(merged(given, player, name))
+    notes.append(f"A span is the time from a player's first to their latest of these results: {what}. Say it was counted so."
+                 " It isn't time spent at the top without a break: longest_gap_years is the longest they went without one."
+                 f" Give each player's number of {by} beside the span, and say when a span rests on few of them."
+                 + (f" Only players with {least} or more are ranked." if min_results is not None else ""))
+    if len({r[0] for r in listed}) < len(listed):
+        notes.append("Players on the same rank are tied: give them the same place.")
+    if left:
+        notes.append(f"Past {RANKED_AT_MOST} rows a tie isn't split, so {len(left)} more players are counted but not"
+                     " listed: say so.")
+    if not listed:
+        notes.append(f"{name or 'No player'} {'has fewer than' if player else 'has'} {least} {what} on different days here ({scope}).")
+    return observation("longest_spans", scope, notes, [
+        table(f"{name}'s span" if player else f"players ranked by the time from their first to their latest of these: {what},"
+              f" everyone ranked {ordinal(top)} or better",
+              ["rank", "player", "player_id", "span_years", "first", "latest", by, "longest_gap_years"],
+              [[None, *r[1:]] if player else r for r in listed])] if listed else [], query.ran,
+        player=player and {"player_id": player, "name": name}, event=narrow.found and narrow.found.about)
+
+
 # rank_records
 
 LAST = {"last", "last place", "dead last", "winless"}  # out of a double elimination bracket without a win: 0-2
@@ -1966,7 +2022,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"},
          "played_only": {"type": "boolean", "description": "true leaves out the events where they never played a set (DQs,"
                                                            " no-shows); leave out to count them, marked"}},
@@ -1986,7 +2042,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         ("player_id",), team_results),
     Template(
@@ -2006,7 +2062,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         ("player_id", "opponent_id"), head_to_head),
     Template(
@@ -2025,7 +2081,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         ("player_id", "partner_id", "opponent_id"), team_head_to_head),
     Template(
@@ -2048,7 +2104,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"},
          "never_won": {"type": "string", "description": "leave out the players who ever won: 'any' for an official"
                                                         " event, or an event or series name such as 'worlds'"}},
@@ -2080,7 +2136,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"},
          "min_sets": {"type": "integer", "description": "only pairs with at least this many sets between them, when the"
                                                         " question sets a minimum (side='opponents' with by='rate': 5 unless given)"},
@@ -2115,7 +2171,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         (), upsets),
     Template(
@@ -2131,7 +2187,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         ("player_id",), player_sets),
     Template(
@@ -2152,7 +2208,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         (), dominant_wins),
     Template(
@@ -2170,9 +2226,30 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         (), win_streaks),
+    Template(
+        "longest_spans",
+        "Players ranked by how long they've been placing at the top: the time from their first to their latest medal (top 3,"
+        " the default), win, top 8, top 16 or top 32 at official events, with how many they have and the longest time"
+        " between two of them. With player_id, that player's span. Use it for who has been at the top, winning or getting"
+        " top 3s for the longest time, the longest careers at the top, or longevity, narrowed to a mode, a year, a time"
+        " window, one or more regions or an event when the question is. The most wins or medals is rank_players, and wins"
+        " in a row win_streaks.",
+        {"by": {"type": "string", "enum": list(BY), "description": "the results a span runs between: medals (top 3, the"
+                                                                   " default), wins, top8s, top16s or top32s"},
+         "top": {"type": "integer", "description": "how many ranks to return: 5 (the default)"},
+         "mode": {"type": "string", "enum": ["1v1", "2v2"], "description": "one mode only; leave out for both"},
+         "player_id": {"type": "integer", "description": "one player's: their player_id, from resolve_player"},
+         "min_results": {"type": "integer", "description": "only players with at least this many of the results; only for a"
+                                                           " minimum the question sets"},
+         "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
+         "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
+         "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
+         "region": REGION,
+         "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
+        (), longest_spans),
     Template(
         "losers_runs",
         "Runs through the losers' (lower) bracket at official events: a side's losers' bracket sets won in a row at one"
@@ -2193,7 +2270,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         (), losers_runs, needs_rounds=True),
     Template(
@@ -2212,7 +2289,7 @@ TEMPLATES = {t.name: t for t in (
          "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
          "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
          "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
-         "region": {"type": "string", "description": "one region's events only: na, eu, sa, brz, sea, aus, mena or jpn"},
+         "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         ("record",), rank_records, needs_records=True),
 )}

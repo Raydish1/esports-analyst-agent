@@ -135,11 +135,17 @@ def lacking(asked, name, arguments, parameters, events):
         out.append((f"asks up to {asked.until}", f'until="{asked.until}"'))
     if len(asked.regions) == 1 and ("region" in takes or name == "event_results"):
         code = asked.regions[0]
-        given = events.region(arguments["region"]) if arguments.get("region") else None
+        given = events.regions(arguments["region"]) if arguments.get("region") else None
         named = bool(text) and events.phrase(code, normalize_words(text).split()) is not None
-        if not (given and given[0] == code) and not named:
+        if not (given and given[0] == (code,)) and not named:
             out.append((f"names {REGIONS[code]}", f'region="{code}"' if "region" in takes
                         else f"the region in event ('... {code}')"))
+    if len(asked.regions) > 1 and "region" in takes and name != "power_rankings":  # one call per region compares them
+        given = events.regions(arguments["region"]) if arguments.get("region") else None
+        named = bool(text) and any(events.phrase(c, normalize_words(text).split()) is not None for c in asked.regions)
+        if not (given and set(given[0]) <= set(asked.regions)) and not named:
+            out.append((f"names {', '.join(REGIONS[c] for c in asked.regions)}",
+                        f'region="{", ".join(asked.regions)}" (or one at a time, to compare them)'))
     if (asked.against and name == "rank_pairs" and arguments.get("player_id") is not None
             and str(arguments.get("side") or "").strip().casefold() not in ("opponents", "opponent", "against")):
         out.append(("asks for the other players' records against that player (who did best against them, or whom they"

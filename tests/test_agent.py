@@ -1642,7 +1642,7 @@ class SchemaLookupTest(Fixture):
         tools = react.Tools(self.path)
         error = tools.call("run_sql", {"query": "SELECT r.region FROM players r"})["error"]
         self.assertIn("players has player_id, name", error)
-        self.assertIn("No table has an event's region: pass region to a template", error)
+        self.assertIn("An event's region is in v_event_regions(event_id, region)", error)
         self.assertTrue(tools.call("run_sql", {"query": "SELECT * FROM power_rankings"})["error"].endswith(
             "power_rankings is a tool, not a table: call it."))
         plain = tools.call("run_sql", {"query": "SELECT * FROM nowhere"})["error"]

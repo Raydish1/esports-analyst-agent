@@ -144,6 +144,7 @@ REGIONS = {"na": "North America", "eu": "Europe", "sa": "South America", "brz": 
 REGION_NAMES = {"br": "brz", "oce": "aus", "oceania": "aus", "jp": "jpn", "usa": "na", "north american": "na",
                 "european": "eu", "south american": "sa", "brazilian": "brz", "middle east and north africa": "mena",
                 "japanese": "jpn", "australian": "aus"}
+REGION_LIKE = re.compile(r"\b(?:tournament_name|event_name)\b\)?\s+(?:not\s+)?like\s+'([^']*)'", re.I)
 IDS_AT_MOST = 40  # a bigger set of name matches gets no sql: too many IDs to copy into a query
 ABOUT_ALIAS = " About this alias: "  # before an alias's own note, at the end of resolve_event's note
 
@@ -439,6 +440,17 @@ class EventResolver:
             return None
         return code, {e for e, event in self.events.items() if self.phrase(code, event["words"])}
 
+    def regions(self, value):
+        """(codes, event_ids) for one region's name or several ('na', 'na, sa, eu', 'NA and EU', a list), or None if a
+        part names no region."""
+        text = ", ".join(map(str, value)) if isinstance(value, (list, tuple)) else str(value)
+        whole = self.region(text)  # 'middle east and north africa' is one name
+        found = [whole] if whole else [self.region(p) for p in re.split(r"\s*(?:[,;/&+|]|\band\b|\bor\b)\s*", text, flags=re.I)
+                                       if p.strip()]
+        if not found or None in found:
+            return None
+        return tuple(dict.fromkeys(code for code, _ in found)), set().union(*(ids for _, ids in found))
+
     def by_alias(self, text):
         """(events, tier, aliases, closeness, share) for an alias or a series of yearly aliases, or nothing."""
         if text in self.aliases:
@@ -714,11 +726,33 @@ def has_records(path):
         db.close()
 
 
+@functools.lru_cache(maxsize=None)
+def event_regions(path):
+    """[(event_id, region)] for every official event, region None for a global one, as EventResolver.region reads them."""
+    db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        events = EventResolver(db)
+    finally:
+        db.close()
+    of = {e: code for code in REGIONS for e in events.region(code)[1]}
+    return [(e, of.get(e)) for e in events.events]
+
+
+def region_guesses(sql, events):
+    """The filters a query looks for a region with inside event names (tournament_name LIKE '%NA%'), as written. Live,
+    that one took Australia's events and every "Final" for North America's (2026-12-26)."""
+    return [" ".join(m[0].split()) for m in REGION_LIKE.finditer(sql) if events.region(m[1].strip("%_ "))]
+
+
 def connect(path, seconds):
-    """A read-only connection to the snapshot, with the views it lacks (add_views), on which no other database can
+    """A read-only connection to the snapshot, with the views it lacks (add_views) and each event's region
+    (v_event_regions, a temporary table: a name's words tell it, which SQL can't match), on which no other database can
     be attached, and whose queries stop after `seconds`."""
     db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
     add_views(db)
+    db.execute("CREATE TEMP TABLE v_event_regions (event_id TEXT PRIMARY KEY, region TEXT COLLATE NOCASE)")
+    db.executemany("INSERT INTO v_event_regions VALUES (?, ?)", event_regions(str(path)))
+    db.commit()
     db.execute("PRAGMA query_only = ON")
     db.set_authorizer(lambda action, *_: sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_ATTACH else sqlite3.SQLITE_OK)
     deadline = time.monotonic() + seconds

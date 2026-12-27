@@ -39,7 +39,7 @@ How to use the tools:
 - Look players up with resolve_player and events with resolve_event first; every other tool takes the player_id it
   returns, never a name. If resolve_player isn't confident, ask the user which player they mean.
 - Prefer a template (player_results, head_to_head, team_results, team_head_to_head, event_results, rank_players,
-  rank_pairs, player_sets, dominant_wins, win_streaks, upsets, power_rankings, losers_runs, rank_records) to run_sql: each applies the data's
+  rank_pairs, player_sets, dominant_wins, win_streaks, longest_spans, upsets, power_rankings, losers_runs, rank_records) to run_sql: each applies the data's
   counting rules.
   run_sql runs one read-only SELECT on the views, whose definitions document their rules.
 - Answer only from what the tools return; never count or rank rows by reading them, and say what was counted.
@@ -77,10 +77,10 @@ CARD_TOOLS = [
                    "required": ["player_id", "partner_id", "opponent_id", "opponent_partner_id"]}),
     types.Tool(name="leaderboard_card", description="A ranked list as a leaderboard image (up to 10 rows, ties sharing a"
                " rank): give the list tool and the arguments you'd call it with: rank_players (by wins, medals or"
-               " top8s, top16s or top32s, or an exact placement), rank_records (a set record, such as 0-2), power_rankings (one region and mode), event_results (one event, with a top), or rank_pairs"
+               " top8s, top16s or top32s, or an exact placement), rank_records (a set record, such as 0-2), longest_spans (years from first to latest medal), power_rankings (one region and mode), event_results (one event, with a top), or rank_pairs"
                " (of='teammates'). Returns the image and a line of what it shows.",
                inputSchema={"type": "object", "properties": {
-                   "list": {"type": "string", "enum": ["rank_players", "rank_records", "power_rankings", "event_results", "rank_pairs"]},
+                   "list": {"type": "string", "enum": ["rank_players", "rank_records", "longest_spans", "power_rankings", "event_results", "rank_pairs"]},
                    "arguments": {"type": "object", "description": "the list tool's own arguments"}},
                    "required": ["list", "arguments"]}),
     types.Tool(name="bracket_card", description="An official event's top 8 as a bracket image: the winners' side, the"

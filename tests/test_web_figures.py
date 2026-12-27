@@ -207,6 +207,13 @@ class ChoosingTest(unittest.TestCase):
         (card,) = Stub().build(turn(call("rank_players", {"placement": 33, "region": "na", "year": 2025}, out)))
         self.assertEqual(card["title"], "MOST OFFICIAL NA 33RD PLACES IN 2025")  # live, an NA list's card didn't say NA
 
+    def test_a_ranking_of_spans_gets_a_leaderboard_in_years(self):
+        out = {"tables": [{"columns": ["rank", "player", "player_id", "span_years", "first", "latest", "medals", "longest_gap_years"],
+                           "rows": [[1, "Alpha", 1, 7.1, "2017-02-04", "2024-03-10", 48, 1.9]]}]}
+        (card,) = Stub().build(turn(call("longest_spans", {"region": "na,sa"}, out)))
+        self.assertEqual((card["title"], card["unit"], card["rows"][0]["value"], card["rows"][0]["extra"]),
+                         ("LONGEST SPAN OF NA, SA TOP 3S", "YEARS", 7.1, "48 TOP 3S, 2017 TO 2024"))
+
     def test_a_list_the_leaderboard_doesnt_draw_gets_none(self):
         several = {"tables": [{"columns": ["region", "mode", "rank", "player", "player_id", "points"],
                                "rows": [["NA", "1v1", 1, "Alpha", 1, 9.0], ["EU", "1v1", 1, "Beta", 2, 8.0]]}]}

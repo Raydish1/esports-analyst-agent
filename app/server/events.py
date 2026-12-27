@@ -90,6 +90,8 @@ def scope(arguments):
     parts = []
     if arguments.get("mode"):
         parts.append(f" in {arguments['mode']}")
+    if isinstance(arguments.get("region"), str) and len(arguments["region"]) <= 20:
+        parts.append(" in " + ", ".join(p.strip() for p in arguments["region"].split(",")).upper())
     if arguments.get("year"):
         parts.append(f" in {arguments['year']}")
     if arguments.get("event"):
@@ -129,6 +131,11 @@ def tool_label(name, arguments, names=None):
         record = str(arguments.get("record") or "that record")
         whose = f"{who('player_id')}'s {record} finishes" if arguments.get("player_id") else f"who went {record} the most"
         return f"{'Finding' if arguments.get('player_id') else 'Counting'} {whose}{scope(arguments)}"
+    if name == "longest_spans":
+        did = {"wins": "winning", "medals": "getting top 3s"}.get(
+            arguments.get("by") or "medals", f"getting {RANK_BY.get(arguments.get('by'), 'top results')}")
+        whose = f"how long {who('player_id')} has" if arguments.get("player_id") else "who has"
+        return f"Finding {whose} been {did}{'' if arguments.get('player_id') else ' the longest'}{scope(arguments)}"
     if name == "win_streaks":
         whose = f"{who('player_id')}'s" if arguments.get("player_id") else "the longest"
         return f"Finding {whose} win streaks{scope(arguments)}"

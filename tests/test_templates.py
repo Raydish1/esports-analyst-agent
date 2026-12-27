@@ -246,9 +246,10 @@ class RegionTest(Fixture):
     def test_a_region_narrows_the_results_and_its_note_says_global_events_are_in_none(self):
         out = self.call("player_results", player_id=A, region="eu")  # the fixture's events name no region
         self.assertEqual((out["scope"], self.rows(out, "A's results")[-1][2]), ("official events, 1v1 and 2v2, at"
-                                                                                " Europe's events", 0))
+                                                                                " the events of Europe", 0))
         self.assertIn("region counts the 0 events whose names name Europe: global events, such as Worlds and the BCX"
-                      " finals, are in no region. Say so.", out["notes"])
+                      " finals, are in no region. It's where the results were, not where a player is from. Say so.",
+                      out["notes"])
         self.assertIn("region is one of na, eu, sa, brz, sea, aus, mena, jpn",
                       self.call("rank_players", by="wins", region="mars")["error"])
         self.assertEqual(self.call("rank_players", by="wins", region="all")["scope"], "official events, 1v1 and 2v2")
@@ -691,6 +692,56 @@ class NoShowsTest(Fixture):
 
     def test_a_player_with_no_no_shows_gets_no_column(self):
         self.assertFalse([t for t in self.call("player_results", player_id=A)["tables"] if "no_shows" in t["columns"]])
+
+
+class SpansAndRegionsTest(Fixture):
+    """F's three more 1v1 results: 1st in North America in 2019, 2nd in Europe in 2021, 3rd at an Australian final in 2025."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        db = sqlite3.connect(cls.path)
+        for event, name, year, start, placement in (("r-na", "Winter Championship - North America", 2019, 1546300800, 1),
+                                                    ("r-eu", "Winter Championship - Europe", 2021, 1609459200, 2),
+                                                    ("r-aus", "Australia - Final", 2025, 1735689600, 3)):
+            db.execute("INSERT INTO events (event_id, host, tournament_name, year, start_time, is_official, is_twos, is_online,"
+                       " fetched_at) VALUES (?, 'SGG', ?, ?, ?, 1, 0, 0, 't')", (event, name, year, start))
+            db.execute("INSERT INTO placements VALUES (?, ?, ?, NULL, 'startgg', 't')", (event, F, placement))
+        db.commit()
+        db.close()
+        cls.tools = react.Tools(cls.path)
+
+    def test_a_span_runs_from_the_first_to_the_latest_result_with_its_count_and_longest_gap(self):
+        top = self.rows(self.call("longest_spans", since="1971"), "players ranked by the time")[0]
+        self.assertEqual(top, [1, "F", F, 6.0, "2019-01-01", "2025-01-01", 3, 4.0])
+        self.assertEqual(self.rows(self.call("longest_spans", region="na, eu"), "players ranked")[0][3:],
+                         [2.0, "2019-01-01", "2021-01-01", 2, 2.0])
+        one = self.call("longest_spans", player_id=F, by="medals", min_results=3, since="1971")
+        self.assertEqual(self.rows(one, "F's span")[0][:4], [None, "F", F, 6.0])
+        self.assertIn("Only players with 3 or more are ranked", " ".join(one["notes"]))
+
+    def test_one_result_is_no_span(self):
+        out = self.call("longest_spans", player_id=F, by="wins")
+        self.assertEqual((out["tables"], out["notes"][-1]),
+                         ([], "F has fewer than 2 wins (1st places) on different days here (official events, 1v1 and 2v2)."))
+
+    def test_several_regions_narrow_a_call_together(self):
+        for written in ("na, eu", "NA and EU", "north america/europe", ["na", "eu"]):
+            out = self.call("player_results", player_id=F, region=written)
+            self.assertEqual([r[1] for r in self.rows(out, "each of them")],
+                             ["Winter Championship - North America", "Winter Championship - Europe"], written)
+        self.assertIn("at the events of North America and Europe", out["scope"])
+        self.assertIn("several with commas between them, not 'na, mars'",
+                      self.call("player_results", player_id=F, region="na, mars")["error"])
+
+    def test_a_query_reads_an_events_region_and_cant_guess_it_from_letters_in_its_name(self):
+        ran = lambda sql: self.tools.call("run_sql", {"query": sql})
+        self.assertEqual(ran("SELECT event_id FROM v_event_regions WHERE region IN ('NA', 'eu') ORDER BY 1")["rows"],
+                         [["r-eu"], ["r-na"]])
+        self.assertEqual(ran("SELECT region FROM v_event_regions WHERE event_id = 'e1'")["rows"], [[None]])
+        for guess in ("tournament_name LIKE '%NA%'", "e.event_name like '%(EU)%'", "tournament_name NOT LIKE '%North America%'"):
+            self.assertIn("v_event_regions has every event's region", ran(f"SELECT 1 FROM v_events e WHERE {guess}")["error"])
+        self.assertNotIn("error", ran("SELECT 1 FROM v_events WHERE tournament_name LIKE '%Winter%'"))
 
 
 class NoRoundsTest(unittest.TestCase):
