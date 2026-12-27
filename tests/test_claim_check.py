@@ -146,5 +146,24 @@ class UnfilteredDqsTest(unittest.TestCase):
         self.assertEqual(self.flagged("I can't tell which are left without DQs.", self.PLACED), [])
 
 
+class DeniedDqsTest(unittest.TestCase):
+    READ = '{"template": "player_results", "player": {"player_id": 1, "name": "A"}, "notes": []}'
+
+    def flagged(self, answer, in_view=""):
+        return texts(claim_check.denied_dqs(answer, in_view))
+
+    def test_a_no_needs_player_results(self):
+        for said in ("did not DQ", "didn't disqualify", "did not get disqualified", "was not disqualified", "wasn't DQ'd"):
+            self.assertEqual(self.flagged(f"No, A {said} at the Open."), [said])
+            self.assertEqual(self.flagged(f"No, A {said} at the Open.", self.READ), [])
+        asked_again = '{"template": "player_results", "event": {"name": "open", "status": "ambiguous"}}'
+        self.assertEqual(self.flagged("A did not DQ at the Open.", asked_again), ["did not DQ"])
+
+    def test_a_yes_a_total_and_dqs_left_out_pass(self):
+        for said in ("Yes, A DQ'd at the Open.", "A has never been DQ'd.", "A has been DQ'd from 8 events, not counting 2v2.",
+                     "Not counting DQs, A placed 49th.", "A did not enter the Open."):
+            self.assertEqual(self.flagged(said), [])
+
+
 if __name__ == "__main__":
     unittest.main()

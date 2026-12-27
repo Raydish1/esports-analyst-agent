@@ -503,7 +503,8 @@ The user then approved the two proposals that followed (in the log):
   no round passed by a DQ, and its note makes the answer say so.
 - **No-shows** (M2, M3). `player_results` marks the placements of a player who never played a set (`v_no_shows`), and
   `played_only` leaves them out. It also marks a DQ after playing (`last_set_dqs`), and at a named event its note says
-  whether the player DQ'd. `claim_check.unfiltered_dqs` sends back "excluding DQs" when no lookup did that.
+  whether the player DQ'd. `claim_check.unfiltered_dqs` sends back "excluding DQs" when no lookup did that, and
+  `claim_check.denied_dqs` a "didn't DQ" with no `player_results` result in view.
 - **Regions** (M2). `region` takes one or several, and `v_event_regions` gives `run_sql` each event's region. A query that
   looks for a region with LIKE in an event's name is refused (`tools.region_guesses`), since "Final" holds "na".
 - **Time at the top** (M2). `longest_spans` ranks players by the time from first to latest medal, win or top 8, with the

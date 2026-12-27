@@ -1297,6 +1297,7 @@ def claimed_wrong(found):
     strong = [repr(short(c.text, 80)) for c in found if c.kind == "characterization"]
     rankings = [repr(short(c.text, 80)) for c in found if c.kind == "ranking"]
     dqs = [repr(short(c.text, 80)) for c in found if c.kind == "dqs"]
+    denied = [repr(short(c.text, 80)) for c in found if c.kind == "no_dq"]
     tools = [repr(short(c.text.strip(), 60)) for c in found if c.kind == "tool"]
     orders = [repr(short(c.text, 60)) for c in found if c.kind == "unasked"]
     if referrals:
@@ -1323,6 +1324,10 @@ def claimed_wrong(found):
         parts.append(f"it says DQs are left out ({listed(dqs)}), but no lookup told them apart: a player who never played"
                      " a set still has a placement. For one player, call player_results with played_only=true, or in"
                      " run_sql leave out the event_ids v_no_shows has for their player_id. Then answer from that")
+    if denied:
+        parts.append(f"it says a player didn't DQ ({listed(denied)}), but only player_results can show that: the views of"
+                     " sets and entries don't show a DQ. Call it with their player_id and the event, one tournament at a"
+                     " time where the name means several, and answer from its notes")
     if tools:
         parts.append(f"it names the tools or calls it used ({listed(tools)}): the user sees the answer, not the steps,"
                      " so leave them out")
@@ -1948,6 +1953,8 @@ class Conversation:
         found = claim_check.referrals(answer) + claim_check.placeholders(answer) + claim_check.tool_talk(answer)
         found += claim_check.unasked(answer, question) + claim_check.past_rankings(answer, question)
         found += claim_check.unfiltered_dqs(answer, self.view.lookups_before + self.view.lookups_now, self.view.in_view)
+        if self.tools.templates:  # without them there's no player_results to call
+            found += claim_check.denied_dqs(answer, self.view.in_view)
         window = self.view.window  # a characterization goes back only when the record behind it is close
         found += [c for c in claim_check.characterizations(answer, question) if window.lopsided(answer, c) is False]
         if not disputed:

@@ -29,6 +29,10 @@ says it can't be told is no claim. A yes or no that opens the answer to such a q
 And one more: "excluding DQs", when no lookup told no-shows from results that were played (DQS_LEFT_OUT). Live, a list
 of Boomie's low placements said so over five no-shows, from a query with no such condition.
 
+And one more since 2026-12-27: "didn't DQ", when no player_results call was read. It marks no-shows and DQs after playing;
+the views of sets and entries show neither. Asked if Phazon DQ'd at an event they had played at first, all 10 wrong
+answers of the retest came without that call, and all 20 with it were right.
+
 And two about the answer's writing (M5, round five): tool talk, a call or a tool the answer names
 ("`player_results(player_id=147522)`"), which live listed a reply's calls in backticks (finding 32); and an order
 said to be requested when the question asked for none ("most recent first ... as requested", finding 35).
@@ -110,6 +114,11 @@ DQS_LEFT_OUT = re.compile(r"\b(?:exclud(?:es?|ed|ing)|not\s+(?:counting|includ(?
                           r"out|left\s+out|ignoring|omitting|filtering\s+out|discounting|other\s+than|aside\s+from)\s+"
                           r"(?:\w+\s+){0,2}?(?:DQ['’]?s?|disqualif\w+|no-shows?|forfeits?)\b", re.I)
 TELLS_NO_SHOWS = re.compile(r"no[-_ ]shows?|\bDQ['’]?s?\b|disqualif|forfeit|is_no_contest", re.I)
+# An answer saying a player didn't DQ at an event, and the player_results result that can back it (denied_dqs). "Has never
+# been DQ'd" is about a total, which a query over the matches can count, so it isn't one
+DQ_DENIED = re.compile(r"\b(?:did\s+not|didn['’]t)\s+(?:\w+\s+){0,2}?(?:DQ|disqualif(?:y|ied))\b|\b(?:was|were)(?:\s+not|n['’]t)\s+"
+                       r"(?:\w+\s+){0,2}?(?:DQ['’]?e?d|disqualified)\b", re.I)
+MARKS_DQS = re.compile(r'"template": "player_results", "player": ')  # one that asks for a clearer event name has no player
 PLACEMENTS = re.compile(r"\b(?:v_results|v_entries|v_official_wins|v_medals|v_player_medals|placements)\b", re.I)
 SETS = re.compile(r"\b(?:v_match_results|v_bracket_sets|v_sets_1v1|v_set_records|v_win_runs|match_players)\b", re.I)
 PLACEMENT_TOOLS = {"player_results", "team_results", "event_results", "rank_players"}
@@ -223,6 +232,11 @@ def unfiltered_dqs(answer, lookups, in_view):
     spans = units(answer)
     return [c for c in found([("dqs", DQS_LEFT_OUT)], answer)
             if not any(a <= c.start < b and CANT_TELL.search(answer[a:b]) for a, b in spans)]
+
+
+def denied_dqs(answer, in_view):
+    """The answer's claims that a player didn't DQ, when no player_results result is in view."""
+    return [] if MARKS_DQS.search(in_view) else found([("no_dq", DQ_DENIED)], answer)
 
 
 def tool_talk(answer):

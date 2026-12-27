@@ -1225,6 +1225,18 @@ class LoopTest(Fixture):
         self.assertIn("**Claim check:** referral 'You can query', which no tool result says. Sent back with:",
                       react.markdown([trace], HEADER))
 
+    def test_a_no_to_a_dq_goes_back_once_for_player_results(self):
+        looked_up, said = reply(calls=[("resolve_player", {"name": "megd"})]), "megD did not DQ at the Open."
+        ask = Scripted(looked_up, reply(said), reply(calls=[("player_results", {"player_id": 7})]), reply(said))
+        trace = react.run("did megd dq at the open", self.tools, ask=ask, log=lambda *_: None)
+        sent = trace["steps"][1]["claim_check"]
+        self.assertEqual((sent["claims"], sent["action"]), ([["no_dq", "did not DQ"]], "sent back"))
+        self.assertIn("only player_results can show that", sent["message"])
+        self.assertEqual((trace["answer"], trace["steps_used"]), (said, 4))  # the lookup backs it, so it stands
+        trace = react.run("did megd dq at the open", self.tools, ask=Scripted(looked_up, reply(said), reply(said)),
+                          log=lambda *_: None)
+        self.assertNotIn("did not DQ", trace["answer"])  # said again with no lookup, it's left out
+
     def test_a_judgment_no_tool_result_makes_is_left_out_with_a_line_saying_so(self):
         said = "megD has 2 official results. The latest is likely a data anomaly."  # live, finding 27
         ask = Scripted(reply(calls=[("resolve_player", {"name": "megd"})]), reply(said), reply(said))

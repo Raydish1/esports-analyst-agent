@@ -2,6 +2,26 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-27: a "didn't DQ" needs `player_results`
+
+**What prompted it.** In the entry below, every wrong answer on DQs at one event came without a `player_results` call.
+
+**What changed.** `claim_check.denied_dqs` finds an answer that says a player didn't DQ ("did not disqualify", "wasn't
+DQ'd") when no `player_results` result is in view. The answer goes back once, with the tool to call. If the model says it
+again without the call, the claim is left out, as the other claims no tool makes are. A call that only asked for a
+clearer event name doesn't count. "Has never been DQ'd" is a total, which a query can count, so it isn't checked.
+
+**Replay**, with no model:
+- 3,381 different recorded runs, the web app's included: nothing flagged, in the answers or their drafts. Only 88 of them
+  mention DQs at all, so this mostly shows that the check stays quiet elsewhere.
+- The 208 runs of 2026-12-27's DQ and example tests: 32 flagged. They include all 10 wrong answers of the retest below.
+- In that retest it also flags 3 right answers, all on Boomie at the Brawl League Open Cup Qualifier #1. Nothing they had
+  read showed it, so each would cost another step or two.
+
+**Offline.** The full test suite and the 61 result checks pass, and the number check's replay flags nothing in 135 runs.
+
+**Left.** It isn't measured with a model yet, by the user's decision: the full evaluation comes first.
+
 ## 2026-12-27: `player_results` marks a DQ after playing
 
 **What prompted it.** In the entry below, "did Phazon DQ at this event" was often answered no: they played there first, so
@@ -25,7 +45,7 @@ One entry per experiment, newest first: what it asked, how it was set up, what i
 
 - The first column asked only about Phazon. The others add an event each of Cake's and VipR3's, so they don't compare
   exactly.
-- With the mark, all 20 answers on these two questions that came from `player_results` are right. All 8 wrong ones never
+- With the mark, all 20 answers on these two questions that came from `player_results` are right. All 10 wrong ones never
   called it.
 - DQ totals stay right (8 of 8), and so do "not including DQs" (4 of 4) and an event with no DQ (4 of 4).
 - The runs took 94 requests on 3.1 and 95 on 3.5.
