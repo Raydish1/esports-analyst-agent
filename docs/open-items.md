@@ -37,8 +37,9 @@ The next step is to improve the agent from the live site's feedback.
   - It estimates diddy at 196th to 206th in EU 1v1 from July to November 2022. Its players carry our player_id
     (`bmg_esports_id`).
 - "Was 129th enough to get a pr" takes the ranking's 129th place for a tournament's.
-- "Which player has the most sets won in a row" is answered with the longest runs to a win. No tool counts sets won in a
-  row across events.
+- "Which player has the most sets won in a row" is right in 5 of 6 runs since ex41 (2026-12-27). No tool counts it.
+- "How many tournaments has X DQ'd from" is answered with no-shows alone on Gemini 3.1 Flash-Lite, which leaves out a DQ
+  after playing. 3.5 Flash-Lite follows ex42 (2026-12-27).
 
 ## Left from the capstone
 

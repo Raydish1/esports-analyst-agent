@@ -243,7 +243,7 @@ class Retriever:
 class MemoryRetriever:
     """The same retrieval without Chroma or Ollama (2026-12-21), for the hosted server: the examples' questions
     embedded by any embed function (gemini_chat.embed) and held in memory, the best CANDIDATES by cosine similarity,
-    then MMR, as Retriever does. The bank is small (36 examples), so a full scan is instant. The vectors are kept in a
+    then MMR, as Retriever does. The bank is small (42 examples), so a full scan is instant. The vectors are kept in a
     JSON file named for the fingerprint and the embedding (cache), so a restart doesn't embed the bank again.
     threshold: the similarity an example needs, which depends on the embedding (GEMINI_THRESHOLD for Gemini's)."""
 

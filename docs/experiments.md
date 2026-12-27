@@ -2,6 +2,53 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-27: four worked examples for questions no template answers
+
+**What it asked.** The user asked whether more worked examples would help with what visitors ask. Most of the recent
+failures needed a tool, a view or a check, which an example can't replace. Examples were proposed for four kinds of
+question that the model answers with its own SQL, and the user asked for all four to be added and tested.
+
+**What changed.** The bank has 42 examples:
+- ex39 counts events by region, mode and year. ex40 counts an event's entrants.
+- ex41 is the most sets in a row one player won against another. Its note also covers a streak against anyone.
+- ex42 counts the tournaments a player was DQ'd from. It reads this as the player's last set there being a DQ they
+  lost, and gives the no-shows among them. This reading is Claude's proposal. `v_no_shows` alone misses a DQ after
+  playing: Phazon has 6 no-shows and 8 DQs.
+  - A set scored -1 to -1 is one neither player showed up for, and the bracket moves side 1 on (99.9% of 20,000). So a
+    player can lose one, turn up late and play on, as Raydish did at Spring 2020 (NA). That isn't counted.
+  - For 300 players, the rule agrees with DQs in the losers' bracket at 1,694 tournaments and differs at 20.
+
+**Retrieval**, with Gemini's embedding at 0.82, old bank against new:
+- The 45 evaluation questions: a helpful shape in the top 3 for 35 of 39 with both. One question's examples changed (the
+  best record against marckiemoo, whose first example is the same).
+- Of all 272 questions, the live site's and the web app's recorded ones included, 15 get different examples.
+
+**Answers**, on the build 20261226T231951Z, with gemini-3.5-flash-lite and gemini-3.1-flash-lite:
+
+| Question | Runs a bank | Old bank right | New bank right |
+|---|---|---|---|
+| DQs, Phazon and Cake | 10 | 0 | 5: all 5 on 3.5, none on 3.1 |
+| Boomie's most sets in a row against Phazon | 6 | 3 | 6 |
+| Phazon's most in a row against Boomie | 2 | 2 | 2 |
+| Raydish's DQs | 2 | 2 | 2 |
+| Events in a region and year | 4 | 4 | 4 |
+| Entrants, players and teams | 4 | 4 | 4 |
+| Four controls | 8 | 8 | 8 |
+
+- Counting EU 2v2 events in 2018 took 3.5 Flash-Lite 5 and 7 steps with the old bank and 2 with the new one. One run with
+  the new bank hit the limit a minute, and was asked again.
+- Four recorded questions whose examples changed were asked too. Three answers are the same with both banks. "Which
+  player has the most sets won in a row in 1v1" was wrong on 3.5 with both, and the new bank read it as one opponent. With
+  a sentence added to ex41's note, 5 of 6 runs give TigerBrawlhalla's 52 (2017), which a separate query confirms.
+- 42 examples pass `retrieval.py check`.
+
+**Left.** 3.1 Flash-Lite counts no-shows for DQs even with ex42 first. The prompt says `v_no_shows` has an event a player
+DQ'd at, which may be why. That wasn't tested.
+
+**Decided.** The user asked for the examples. They reach the live site with the next deploy.
+
+Not measured: the evaluation set.
+
 ## 2026-12-26: regions in queries, and the longest time at the top
 
 **What it asked.** The user asked the live site who has been getting top 3s for the longest time, then "only NA, SA and

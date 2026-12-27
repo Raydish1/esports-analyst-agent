@@ -54,7 +54,7 @@ The agent is a single ReAct loop. These are its parts:
 - **The database.** A builder makes a SQLite database from the official Brawlhalla Esports Stats API, start.gg and Challengermode. A build goes live only if its checks pass. Seventeen views hold the counting rules, such as "a disqualification is neither a win nor a loss".
 - **The loop.** [`agent/react.py`](agent/react.py) runs the model for at most 8 steps. On the live site the model is a pool of Gemini's free-tier models ([`agent/pool.py`](agent/pool.py)). Locally it can also be qwen3:30b through Ollama, with thinking on, or Claude Sonnet through the Anthropic API.
 - **The tools.** `resolve_player` and `resolve_event` turn names into IDs. `run_sql` runs one read-only query with a 30-second limit. Twelve template tools in [`agent/templates.py`](agent/templates.py) hold tested SQL for common questions.
-- **Retrieval.** Chroma stores 36 worked examples of a question and its SQL ([`agent/examples/examples.toml`](agent/examples/examples.toml)). The model sees the 3 that are closest to the question.
+- **Retrieval.** 42 worked examples pair a question with its SQL or tool call ([`agent/examples/examples.toml`](agent/examples/examples.toml)). The model sees up to 3 that are close to the question. The live site finds them with Gemini's embedding, held in memory. With an Ollama server, nomic-embed-text and Chroma do it.
 - **The checks.** Before the user sees an answer, code checks every name, ID and number in it against the tool results. A draft that fails goes back to the model once, and a claim that still fails is removed.
 - **The web app.** [`app/`](app/) is a FastAPI server and a JavaScript page. The MCP server is [`app/server/mcp_server.py`](app/server/mcp_server.py).
 

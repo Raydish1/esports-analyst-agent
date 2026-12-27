@@ -586,3 +586,64 @@ SELECT player_id, wins, first_win, last_win FROM streaks
 WHERE wins = (SELECT MAX(wins) FROM streaks)
 ORDER BY player_id
 '''
+
+[[example]]
+id = "ex39"
+shape = "event_count"
+question = "How many 1v1 events were held in Europe in 2018?"
+note = "Counting events reads v_events, not results. An event's region is in v_event_regions (na, eu, sa, brz, sea, aus, mena, jpn), never in its name. counts_as is the mode without side formats, and an event in phases has one competition_key, so count those. Leave out the events that weren't held (status 'cancelled'). A tournament's 1v1 and 2v2 are two events."
+sql = '''
+SELECT COUNT(DISTINCT v.competition_key) AS events
+FROM v_events v JOIN v_event_regions g ON g.event_id = v.event_id
+WHERE g.region = 'eu' AND v.counts_as = '1v1' AND substr(v.start_date, 1, 4) = '2018'
+  AND COALESCE(v.status, '') <> 'cancelled'
+'''
+
+[[example]]
+id = "ex40"
+shape = "event_entrants"
+question = "How many players entered the singles at LTC 7?"
+note = "The event_id comes from resolve_event ('ltc 7 1v1'). Entrants are the players in v_entries, counted once each; those who never showed up are among them. In 2v2 this counts players, so for the teams count DISTINCT team_id in v_results."
+sql = '''
+SELECT COUNT(DISTINCT player_id) AS players
+FROM v_entries
+WHERE event_id IN ('tournament/low-tier-city-7/event/brawlhalla-singles')
+'''
+
+[[example]]
+id = "ex41"
+shape = "head_to_head_streak"
+question = "What's the most sets in a row hysen has won against blews?"
+note = "In a row means no loss to that opponent in between, so read both players' wins, in the order played: a running count of the opponent's wins numbers each streak. Two wins listed next to each other in one player's wins alone may have a loss between them. A longest streak of 1 means they never won two in a row. Give every streak tied for the longest. When the question names no opponent, the streak is against anyone: number each player's v_match_results by a running count of the ones they lost instead."
+sql = '''
+WITH sets AS (
+  SELECT start_date, winner_id, SUM(winner_id = 149206) OVER in_order AS streak
+  FROM v_sets_1v1
+  WHERE winner_id IN (147499, 149206) AND loser_id IN (147499, 149206)
+  WINDOW in_order AS (ORDER BY start_date, start_time, match_id)),
+streaks AS (
+  SELECT COUNT(*) AS sets_in_a_row, MIN(start_date) AS first_win, MAX(start_date) AS last_win
+  FROM sets WHERE winner_id = 147499 GROUP BY streak)
+SELECT sets_in_a_row, first_win, last_win FROM streaks
+WHERE sets_in_a_row = (SELECT MAX(sets_in_a_row) FROM streaks)
+ORDER BY first_win
+'''
+
+[[example]]
+id = "ex42"
+shape = "dq_count"
+question = "How many tournaments did VipR3 get DQ'd from?"
+note = "DQ'd from an event means the player's last set there was a DQ they lost (is_no_contest = 1 and the other side reported as the winner). Number each event's sets from the newest, and look at the first. v_no_shows alone misses a DQ after playing, so give both numbers: all the events, and how many of them were no-shows. An early DQ in an event the player went on to play isn't one."
+sql = '''
+WITH played AS (
+  SELECT v.competition_key, ROW_NUMBER() OVER newest_first AS n,
+         m.is_no_contest = 1 AND m.reported_winner_side <> mp.side AS dqd
+  FROM players i JOIN match_players mp ON mp.player_id = i.player_id
+  JOIN matches m ON m.match_id = mp.match_id
+  JOIN v_events v ON v.event_id = m.event_id
+  WHERE i.canonical_id = 149297 AND v.counts_as IS NOT NULL
+  WINDOW newest_first AS (PARTITION BY v.competition_key ORDER BY m.start_time DESC))
+SELECT COUNT(*) AS events_dqd_from,
+       SUM(competition_key IN (SELECT competition_key FROM v_no_shows WHERE player_id = 149297)) AS no_shows
+FROM played WHERE n = 1 AND dqd
+'''
