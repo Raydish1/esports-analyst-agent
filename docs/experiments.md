@@ -2,6 +2,42 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-27: a DQ'd set is never a played set
+
+**What prompted it.** The user confirmed the reading of "DQ'd from a tournament" in ex42 (the player's last set there was a
+DQ they lost), and decided that a DQ'd set never counts as a played set, whether it came first or after playing.
+
+**The audit.** Every view and tool that counts sets was checked. All but one leave DQs out. `v_set_records`, which
+`rank_records` reads, counted an opponent's DQ as a win, by the rule of 2026-12-26 that this one replaces. That changed
+107,867 of 210,013 records. Phazon's 3-0 at the Brawl League Open Cup Qualifier #1 read 4-0.
+
+**What changed.**
+- `v_set_records` has no `wins` column. The record is `sets_won` and `losses`, with `free_wins` beside it.
+- `rank_records` counts played sets. "Finished last" is a record of its own, 0-2 with no free win: 17,648 of the new 0-2s
+  had two or more free wins, so those players weren't last. The user confirmed this exception.
+- 0-2 records go from 19,002 to 49,957, led by Jaxolberry (30), then longhaire420 (28). The 19,002 are now "finished
+  last", led by longhaire420 (22).
+- The prompt's DQ line gives the rule for DQ totals, in place of sending these questions to `v_no_shows`. ex42's note warns
+  against counting sets from `matches`.
+
+**Offline.** The full test suite passes. The replay flags nothing in 135 runs, all 61 result checks pass, and 42 examples
+have no problems. Build 20261227T212356Z passes its checks and isn't published. Its tables are identical to the live
+build's. `rank_records` gives the same rows on both, because it reads columns that the live build already has.
+
+**Answers**, on that build, with gemini-3.1-flash-lite and gemini-3.5-flash-lite. The prompt line was reworded three times
+on the way, so the last two columns give every run, then the final wording alone:
+
+| Question | Before | All runs, 3.1 and 3.5 | Final wording, 3.1 and 3.5 |
+|---|---|---|---|
+| DQ totals (Phazon, Cake, Raydish, VipR3) | 3.1: 0 of 5 on Phazon and Cake; 3.5: 5 of 5 | 15 of 15, 14 of 14 | 2 of 2, 2 of 2 |
+| Did Boomie DQ at an event they never played at | not asked | 6 of 7, 6 of 6 | 2 of 2, 2 of 2 |
+| Did Phazon DQ at an event they played at first | not asked | 2 of 10, 6 of 8 | 1 of 3, 2 of 3 |
+
+- "Who went 0-2 the most", "who finished last the most" and "not including DQs" were right on both, once each.
+- Two runs on 3.1 hit the limit a minute, and aren't counted. The runs took about 159 requests on 3.1 and 121 on 3.5.
+
+**Left.** A DQ after playing, at one named event. More prompt wording didn't settle it, so it needs a tool (open items).
+
 ## 2026-12-27: four worked examples for questions no template answers
 
 **What it asked.** The user asked whether more worked examples would help with what visitors ask. Most of the recent

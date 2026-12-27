@@ -633,7 +633,7 @@ ORDER BY first_win
 id = "ex42"
 shape = "dq_count"
 question = "How many tournaments did VipR3 get DQ'd from?"
-note = "DQ'd from an event means the player's last set there was a DQ they lost (is_no_contest = 1 and the other side reported as the winner). Number each event's sets from the newest, and look at the first. v_no_shows alone misses a DQ after playing, so give both numbers: all the events, and how many of them were no-shows. An early DQ in an event the player went on to play isn't one."
+note = "DQ'd from an event means the player's last set there was a DQ they lost (is_no_contest = 1 and the other side reported as the winner). Number each event's sets from the newest, and look at the first. v_no_shows alone misses a DQ after playing, so give both numbers: all the events, and how many of them were no-shows. An early DQ in an event the player went on to play isn't one. matches holds DQs beside the played sets: count sets, wins or losses from v_match_results, never from matches."
 sql = '''
 WITH played AS (
   SELECT v.competition_key, ROW_NUMBER() OVER newest_first AS n,

@@ -240,7 +240,14 @@ Counting rules (the views already apply the first four)
   doesn't make it a community event. Community tournaments aren't in the data.
 - A player who was DQ'd without playing a set (a no-show) still has a placement, often a low one. When a question leaves
   DQs out, leave those out: player_results with played_only=true, or "event_id NOT IN (SELECT event_id FROM v_no_shows
-  WHERE player_id = X)". When it asks if they DQ'd at an event, v_no_shows has that event.
+  WHERE player_id = X)".
+- A DQ'd set is never a played set: leave it out of every record, set count, win rate and streak.
+- The tournaments a player DQ'd from are those where their last set was a DQ they lost: the no-shows, and the ones they
+  played at first. v_no_shows has only the no-shows, so its count is too low, and the views of sets hold no DQs. Number
+  their sets in each event from the newest, from matches joined to match_players alone, and count the events whose newest
+  has is_no_contest = 1 AND reported_winner_side <> side: that is a DQ they lost. Say how many were no-shows.
+- Whether a player DQ'd at one event: yes if v_no_shows has it. An event it doesn't have isn't a no, since they may have
+  played and then DQ'd: never answer no before the same query shows that their newest set there isn't a DQ they lost.
 
 Answering
 - You have at most {steps} steps, and each reply is one. When you have what the answer needs, reply with the answer
