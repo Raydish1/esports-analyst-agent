@@ -71,7 +71,7 @@ button, input { font: inherit; }
 .seam { position: fixed; top: 0; bottom: 0; left: calc(50% - 13px); width: 14px; background: var(--navy); z-index: 1; pointer-events: none; }
 .right {
   position: relative; min-height: 100vh; background: var(--navy);
-  padding: var(--header-h) 40px 60vh 52px; display: flex; flex-direction: column; gap: 32px; min-width: 0;
+  padding: var(--header-h) 40px 0 52px; display: flex; flex-direction: column; gap: 32px; min-width: 0;
 }
 
 h1.title { margin: 0; font-size: clamp(40px, 4.3vw, 66px); line-height: .95; font-weight: 900; letter-spacing: -.01em; text-transform: uppercase; }
@@ -137,6 +137,9 @@ body.chatting .chat-wrap { margin-top: 0; }
 .model-pick select { font: inherit; font-weight: 700; padding: 6px 8px; border: 2px solid var(--ink-2); background: #fff; color: var(--ink-2); cursor: pointer; min-width: 0; max-width: 100%; text-overflow: ellipsis; }  /* a grayed-out option's long label would widen it past the card */
 .chat-foot button { all: unset; cursor: pointer; font-size: 12.5px; font-weight: 800; color: #fff; background: var(--ink-2); padding: 7px 12px; letter-spacing: .03em; }
 
+/* room to scroll the last result up under the header; none before there is one, so a fresh page doesn't scroll */
+.right:has(.result) { padding-bottom: 60vh; }
+
 /* ---------- hero ---------- */
 
 .hero { position: relative; height: calc(100vh - var(--header-h)); min-height: 460px; margin: 0 -40px 0 -52px; opacity: 0; transition: opacity .9s ease-out; }
@@ -170,7 +173,8 @@ body.chatting .chat-wrap { margin-top: 0; }
   .left { position: relative; top: 0; height: auto; padding: calc(var(--header-h) + 24px) 18px 0; }
   .chat-wrap { height: 70vh; }
   body.chatting .chat-wrap { height: calc(100vh - var(--header-h) - 40px); height: calc(100dvh - var(--header-h) - 40px); }
-  .right { margin-left: 0; margin-top: 24px; padding: 22px 18px 40vh; }
+  .right { margin-left: 0; margin-top: 24px; padding: 22px 18px 0; }
+  .right:has(.result) { padding-bottom: 40vh; }
   .hero { margin: -22px -18px 0; height: 70vh; }
   .hero .caption { left: 18px; }
   .site-header .bar { gap: 18px; padding: 0 16px 14px 14px; }
