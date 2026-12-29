@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import discord_admin  # noqa: E402
 import discord_bot  # noqa: E402
 import events  # noqa: E402
+import mcp_server  # noqa: E402
 import pool  # noqa: E402
 import worker as workers  # noqa: E402
 
@@ -60,24 +61,41 @@ class FakeAgent:
 
 
 class Renderer:
-    def __init__(self, fail=False):
-        self.fail = fail
+    """fail: how many cards, from the first, can't be drawn."""
+
+    def __init__(self, fail=0):
+        self.fail, self.drawn = fail, 0
 
     async def draw(self, card, mode=None):
-        if self.fail:
+        self.drawn += 1
+        if self.drawn <= self.fail:
             raise RuntimeError("the browser is gone")
-        return base64.b64encode(b"a jpeg").decode()
+        return base64.b64encode(f"jpeg {self.drawn}".encode()).decode()
+
+
+def form(request):
+    """A multipart edit's parts, by name."""
+    whole = message_from_bytes(b"Content-Type: " + request.headers["content-type"].encode() + b"\r\n\r\n" + request.content)
+    return {p.get_param("name", header="content-disposition"): p.get_payload(decode=True) for p in whole.get_payload()}
 
 
 class Discord:
-    """Discord's API: keeps every request, and answers with the statuses given, then 200s."""
+    """Discord's API: keeps every request, and answers with the statuses given, then 200s. As Discord does, an edit that
+    lists attachments keeps only those of the message's images it lists, and gives a new one its own ID."""
 
     def __init__(self, *statuses):
-        self.statuses, self.requests = list(statuses), []
+        self.statuses, self.requests, self.images = list(statuses), [], {}
 
     def __call__(self, request):
         self.requests.append(request)
-        return httpx.Response(self.statuses.pop(0) if self.statuses else 200, json={})
+        status = self.statuses.pop(0) if self.statuses else 200
+        if status == 200 and request.headers["content-type"].startswith("multipart"):
+            parts, images = form(request), {}
+            for a in json.loads(parts["payload_json"])["attachments"]:
+                new = parts.get(f"files[{a['id']}]")
+                images[f"id-{len(self.requests)}" if new else a["id"]] = new or self.images[a["id"]]
+            self.images = images
+        return httpx.Response(status, json={"attachments": [{"id": i} for i in self.images]})
 
 
 class BotTest(unittest.TestCase):
@@ -195,20 +213,24 @@ class AnswerTest(BotTest):
         opening.set()
         self.assertIn("megD won 3.", self.content())
 
-    def test_cards_follow_the_answer_as_images(self):
-        self.start(FakeAgent(cards=[CARD, CARD]), renderer=Renderer())
+    def test_each_card_is_added_as_its_drawn_and_the_ones_before_stay(self):
+        self.start(FakeAgent(cards=[CARD, CARD, CARD]), renderer=Renderer())
         self.command()
         self.assertIn("megD won 3.", self.content())
-        request = self.edited(1)
-        form = message_from_bytes(b"Content-Type: " + request.headers["content-type"].encode() + b"\r\n\r\n" + request.content)
-        parts = {p.get_param("name", header="content-disposition"): p.get_payload(decode=True) for p in form.get_payload()}
-        self.assertEqual((parts["files[0]"], parts["files[1]"]), (b"a jpeg", b"a jpeg"))
-        listed = json.loads(parts["payload_json"])["attachments"]
-        self.assertEqual([(a["id"], a["filename"]) for a in listed], [(0, "card-1.jpg"), (1, "card-2.jpg")])
+        self.edited(3)
+        self.eventually(lambda: len(self.discord.images) == 3)
+        self.assertEqual(list(self.discord.images.values()), [b"jpeg 1", b"jpeg 2", b"jpeg 3"])
+        self.assertEqual(form(self.edited(1))["files[0]"], b"jpeg 1")  # alone, before the second is drawn
+
+    def test_a_card_that_cant_be_drawn_doesnt_cost_the_next_one(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.start(FakeAgent(cards=[CARD, CARD]), renderer=Renderer(fail=1))
+            self.command()
+            self.eventually(lambda: list(self.discord.images.values()) == [b"jpeg 2"])
 
     def test_a_card_that_cant_be_drawn_leaves_the_answer(self):
         with contextlib.redirect_stderr(io.StringIO()) as errors:
-            self.start(FakeAgent(cards=[CARD]), renderer=Renderer(fail=True))
+            self.start(FakeAgent(cards=[CARD]), renderer=Renderer(fail=1))
             self.command()
             self.assertIn("megD won 3.", self.content())
             self.eventually(lambda: "the browser is gone" in errors.getvalue())
@@ -323,6 +345,34 @@ class MessageTest(unittest.TestCase):
             discord_bot.PICK))
         self.assertIn(events.BUSY, discord_bot.message("q", events.unplaced("minute")))
         self.assertIn(events.DOWN, discord_bot.message("q", answered(None, problem=events.DOWN)))
+
+
+class WarmTest(unittest.IsolatedAsyncioTestCase):
+    """The card browser starts with the server (mcp_server.Renderer.warm), whose page isn't up yet at first."""
+
+    def renderer(self, failures):
+        renderer = mcp_server.Renderer("http://127.0.0.1:1")
+        self.starts = 0
+
+        async def start():
+            self.starts += 1
+            if self.starts <= failures:
+                raise OSError("connection refused")
+            renderer.page = object()
+        renderer.start = start
+        return renderer
+
+    async def test_it_waits_for_the_server_then_starts_once(self):
+        renderer = self.renderer(failures=2)
+        await renderer.warm(pause=0)
+        await renderer.warm(pause=0)
+        self.assertEqual(self.starts, 3)
+
+    async def test_it_gives_up_quietly(self):
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            await self.renderer(failures=99).warm(tries=3, pause=0)
+        self.assertEqual(self.starts, 3)
+        self.assertIn("didn't start", printed.getvalue())
 
 
 class AdminTest(unittest.TestCase):

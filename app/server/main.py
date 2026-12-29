@@ -314,7 +314,7 @@ def hosted_app(path, base_url, static=STATIC):
     import mcp_server
     tools = react.Tools(path)
     cards = figures.Cards(tools, sources=("Stats API",))
-    asgi, lifespan = mcp_server.build(path, mcp_server.Renderer(base_url), earnings_sources=("Stats API",), tools=tools)
+    asgi, lifespan = mcp_server.build(tools, mcp_server.Renderer(base_url))
     app = FastAPI(title="Brawlhalla esports analyst", docs_url=None, redoc_url=None, openapi_url=None,
                   lifespan=lambda _: lifespan())
 
@@ -491,7 +491,7 @@ def main(argv=None):
     if args.mcp:
         import mcp_server
         renderer = mcp_server.Renderer(f"http://127.0.0.1:{args.port}")
-        mcp = mcp_server.build(path, renderer, earnings_sources=("Stats API",) if args.public else None)
+        mcp = mcp_server.build(tools, renderer, earnings_sources=("Stats API",) if args.public else None)
         if discord:
             discord["renderer"] = renderer  # one browser draws both's cards: the hosted machine has 1 GB
         print("MCP server at /mcp.")

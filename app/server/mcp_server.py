@@ -96,22 +96,44 @@ CARD_TOOLS = [
 
 
 class Renderer:
-    """Draws cards with card.html in one headless browser (Playwright, the installed Edge or Chrome), launched on first
-    use. Each card becomes a 1280x720 JPEG, small enough for a model's context."""
+    """Draws cards with card.html in one headless browser (Playwright, the installed Edge or Chrome), launched when the
+    server starts (warm), else on first use. Each card becomes a 1280x720 JPEG, small enough for a model's context."""
 
     def __init__(self, base_url, channel=None):
         """channel: the installed browser to drive (CARD_BROWSER, default msedge); an empty one is Playwright's own
         Chromium, as the hosted image installs it."""
         channel = os.environ.get("CARD_BROWSER", "msedge") if channel is None else channel
-        self.base_url, self.channel, self.page, self.lock = base_url.rstrip("/"), channel or None, None, asyncio.Lock()
+        self.base_url, self.channel, self.lock = base_url.rstrip("/"), channel or None, asyncio.Lock()
+        self.playwright = self.browser = self.page = None
 
     async def start(self):
         from playwright.async_api import async_playwright
-        self.playwright = await async_playwright().start()
-        self.browser = await self.playwright.chromium.launch(channel=self.channel)
-        self.page = await self.browser.new_page(viewport={"width": 1920, "height": 1080})
-        await self.page.goto(f"{self.base_url}/card.html")
-        await self.page.wait_for_selector("body[data-ready=true]")
+        if self.playwright is None:
+            self.playwright = await async_playwright().start()
+        if self.browser is None:
+            self.browser = await self.playwright.chromium.launch(channel=self.channel)
+        page = await self.browser.new_page(viewport={"width": 1920, "height": 1080})
+        try:
+            await page.goto(f"{self.base_url}/card.html")
+            await page.wait_for_selector("body[data-ready=true]")
+        except Exception:
+            await page.close()
+            raise
+        self.page = page
+
+    async def warm(self, tries=10, pause=1.0):
+        """Starts the browser before the first card needs it: on Fly that card waited 24 s for it (2026-12-29). The page
+        comes from this same server, which answers only once it has started, so it's tried a few times."""
+        for left in reversed(range(tries)):
+            try:
+                async with self.lock:
+                    if self.page is None:
+                        await self.start()
+                return
+            except Exception as e:
+                if not left:
+                    print(f"The card browser didn't start ({type(e).__name__}); the first card will try again.")
+            await asyncio.sleep(pause)
 
     async def draw(self, card, mode=None):
         from PIL import Image
@@ -127,16 +149,16 @@ class Renderer:
         return base64.b64encode(out.getvalue()).decode()
 
     async def close(self):
-        if self.page is not None:
+        if self.browser is not None:
             await self.browser.close()
+        if self.playwright is not None:
             await self.playwright.stop()
 
 
-def build(path, renderer, earnings_sources=("Stats API",), tools=None):
-    """The MCP server on the database at path, its cards drawn by renderer, which it closes at the end.
-    Returns (asgi app, lifespan).
-    tools: a react.Tools to share; by default its own, so its calls never show up in a web visitor's progress."""
-    tools = tools or react.Tools(path)
+def build(tools, renderer, earnings_sources=("Stats API",)):
+    """The MCP server on tools, its cards drawn by renderer, which it starts with the server and closes at the end.
+    Returns (asgi app, lifespan). tools is the app's own react.Tools, since its name index takes 182 MB. A call here never
+    shows up in a web visitor's progress: runner.ProgressTools tells only the thread the visitor's question runs in."""
     cards = figures.Cards(tools, sources=earnings_sources)
     server = Server("brawlhalla-cortex", instructions=INSTRUCTIONS)
     offered = [types.Tool(name=t["function"]["name"], description=t["function"]["description"],
@@ -225,9 +247,12 @@ def build(path, renderer, earnings_sources=("Stats API",), tools=None):
     @asynccontextmanager
     async def lifespan():
         async with manager.run():
+            warming = asyncio.create_task(renderer.warm())
             try:
                 yield
             finally:
+                warming.cancel()
+                await asyncio.gather(warming, return_exceptions=True)
                 await renderer.close()
 
     return asgi, lifespan

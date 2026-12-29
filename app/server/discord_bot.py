@@ -5,8 +5,9 @@
 
 Discord wants a reply within 3 seconds and allows edits to it for 15 minutes. So a question within its limits is answered
 "thinking" at once, and joins the worker's queue after that: opening a conversation took 6 s just after a start
-(2026-12-29). Its answer then replaces the "thinking", and its stat cards are added in a second edit, so a card that
-fails never costs the answer. A question refused at once, such as one over a limit, gets a reply only its asker sees.
+(2026-12-29). Its answer then replaces the "thinking", and its stat cards are added one by one as they're drawn, so a
+card that fails never costs the answer. A question refused at once, such as one over a limit, gets a reply only its
+asker sees.
 
 Each /cortex is a conversation of its own: there are no follow-ups. Questions a day are limited per user and per server
 (DailyLimits), on the model pool's Pacific day. Every command is a line of LOG with its server, never its user.
@@ -246,7 +247,7 @@ class Bot:
             how, ran = outcome(event), not last() or any(e["type"] == "started" for e in list(job.events))
         if not ran:  # the queue or every model was full
             await run_in_threadpool(self.limits.refund, asked.user, asked.server)
-        sent = await self.edit(asked, {"content": message(asked.question, event), "allowed_mentions": {"parse": []}})
+        sent = await self.edit(asked, {"content": message(asked.question, event), "allowed_mentions": {"parse": []}}) is not None
         await run_in_threadpool(self.record, asked.server, how if sent else "not delivered",
                                 round(time.monotonic() - asked.at, 1))
         if sent and event["type"] == "answer" and self.renderer:
@@ -260,23 +261,26 @@ class Bot:
             await asyncio.sleep(self.poll)
 
     async def attach(self, asked, cards):
-        """Adds the cards to the answer as images, those that can be drawn."""
-        images = []
-        for card in cards[:MOST_CARDS]:
+        """Adds each card to the answer as an image as soon as it's drawn, leaving out any that can't be."""
+        kept = []  # the images the message has: an edit drops those it doesn't list
+        for n, card in enumerate(cards[:MOST_CARDS], start=1):
             try:
                 drawn = base64.b64decode(await self.renderer.draw(card, card.get("initial")))
-                images.append((drawn, (figures.card_summary(card) or "A stat card")[:1000]))
+                alt = (figures.card_summary(card) or "A stat card")[:1000]
             except Exception:
                 traceback.print_exc()
-        if images:
-            listed = [{"id": i, "filename": f"card-{i + 1}.jpg", "description": alt} for i, (_, alt) in enumerate(images)]
-            await self.edit(asked, {"attachments": listed},
-                            [(f"files[{i}]", (f"card-{i + 1}.jpg", drawn, "image/jpeg"))
-                             for i, (drawn, _) in enumerate(images)])
+                continue
+            name = f"card-{n}.jpg"
+            edited = await self.edit(asked, {"attachments": [*kept, {"id": 0, "filename": name, "description": alt}]},
+                                     {"files[0]": (name, drawn, "image/jpeg")})
+            if edited is not None:
+                kept = [{"id": a["id"]} for a in edited.get("attachments", [])]
+                print(f"Discord: card {n} of {len(cards)}, {time.monotonic() - asked.at:.1f} s after the question")
 
     async def edit(self, asked, payload, files=None):
-        """Edits the reply; whether Discord took it. A 404 can mean the "thinking" reply hasn't reached Discord yet, so
-        it's tried again, as an outage or a rate limit is. Failures are printed without the address: it has the token."""
+        """Edits the reply: the message as Discord then has it, or None if it refused. A 404 can mean the "thinking" reply
+        hasn't reached Discord yet, so it's tried again, as an outage or a rate limit is. Failures are printed without the
+        address: it has the token."""
         url = f"{API}/webhooks/{asked.application}/{asked.token}/messages/@original"
         body = {"data": {"payload_json": json.dumps(payload)}, "files": files} if files else {"json": payload}
         async with httpx.AsyncClient(transport=self.transport, headers=HEADERS, timeout=30) as client:
@@ -288,15 +292,15 @@ class Bot:
                     print(f"Discord: an edit failed ({type(e).__name__}).")
                 else:
                     if response.is_success:
-                        return True
+                        return response.json()
                     print(f"Discord: an edit got {response.status_code}: {response.text[:200]}")
                     if response.status_code == 429:
                         wait = min(float(response.headers.get("retry-after") or wait), 30)
                     elif response.status_code != 404 and response.status_code < 500:
-                        return False
+                        return None
                 if attempt < 2:
                     await asyncio.sleep(wait)
-        return False
+        return None
 
     def record(self, server, how, seconds=None):
         """One line for each command: when, the server's ID, how it ended, and the seconds it took."""
