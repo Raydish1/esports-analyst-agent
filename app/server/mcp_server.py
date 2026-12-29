@@ -115,6 +115,7 @@ class Renderer:
 
     async def draw(self, card, mode=None):
         from PIL import Image
+        card = {"background": random.choice(BACKGROUNDS), **card}
         async with self.lock:  # one page, one card at a time
             if self.page is None:
                 await self.start()
@@ -131,12 +132,12 @@ class Renderer:
             await self.playwright.stop()
 
 
-def build(path, base_url, earnings_sources=("Stats API",), tools=None):
-    """The MCP server on the database at path, its cards drawn from the app at base_url. Returns (asgi app, lifespan).
+def build(path, renderer, earnings_sources=("Stats API",), tools=None):
+    """The MCP server on the database at path, its cards drawn by renderer, which it closes at the end.
+    Returns (asgi app, lifespan).
     tools: a react.Tools to share; by default its own, so its calls never show up in a web visitor's progress."""
     tools = tools or react.Tools(path)
     cards = figures.Cards(tools, sources=earnings_sources)
-    renderer = Renderer(base_url)
     server = Server("brawlhalla-cortex", instructions=INSTRUCTIONS)
     offered = [types.Tool(name=t["function"]["name"], description=t["function"]["description"],
                           inputSchema=t["function"]["parameters"],
@@ -151,7 +152,6 @@ def build(path, base_url, earnings_sources=("Stats API",), tools=None):
     async def images(found, mode=None):
         content = []
         for card in found:
-            card["background"] = random.choice(BACKGROUNDS)
             content.append(types.ImageContent(type="image", data=await renderer.draw(card, mode), mimeType="image/jpeg"))
         line = figures.summary(found)
         return content + [types.TextContent(type="text", text=line or "No card: no such players or no results.")]

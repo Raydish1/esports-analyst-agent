@@ -309,7 +309,7 @@ def hosted_app(path, base_url, static=STATIC):
     import mcp_server
     tools = react.Tools(path)
     cards = figures.Cards(tools, sources=("Stats API",))
-    asgi, lifespan = mcp_server.build(path, base_url, earnings_sources=("Stats API",), tools=tools)
+    asgi, lifespan = mcp_server.build(path, mcp_server.Renderer(base_url), earnings_sources=("Stats API",), tools=tools)
     app = FastAPI(title="Brawlhalla esports analyst", docs_url=None, redoc_url=None, openapi_url=None,
                   lifespan=lambda _: lifespan())
 
@@ -484,7 +484,7 @@ def main(argv=None):
     mcp = None
     if args.mcp:
         import mcp_server
-        mcp = mcp_server.build(path, f"http://127.0.0.1:{args.port}",
+        mcp = mcp_server.build(path, mcp_server.Renderer(f"http://127.0.0.1:{args.port}"),
                                earnings_sources=("Stats API",) if args.public else None)
         print("MCP server at /mcp.")
     uvicorn.run(create_app(source, tools, earnings=earnings, preview=args.preview, public=args.public, mcp=mcp,
