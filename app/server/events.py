@@ -133,6 +133,9 @@ def tool_label(name, arguments, names=None):
         whose = (f"{who('player_id')}'s {'last-place' if last else record} finishes" if arguments.get("player_id")
                  else f"who {'finished last' if last else f'went {record}'} the most")
         return f"{'Finding' if arguments.get('player_id') else 'Counting'} {whose}{scope(arguments)}"
+    if name == "last_sets":
+        what = "the last set of each win" if top == 1 else "the last set at each event"
+        return f"Finding {what} for {who('player_id')}{scope(arguments)}"
     if name == "longest_spans":
         did = {"wins": "winning", "medals": "getting top 3s"}.get(
             arguments.get("by") or "medals", f"getting {RANK_BY.get(arguments.get('by'), 'top results')}")

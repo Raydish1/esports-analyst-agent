@@ -2,6 +2,39 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-29: the last set at each event, and card titles that name their filters
+
+**What prompted it.** Two answers on Discord, reported by the user. "what are all of raydish's last sets for the tournament
+win? include the opponents name" got the 6 tournaments right but the deciding set right for only 2 of them. "whos the goat"
+drew a card titled MOST OFFICIAL WINS that held wins at Worlds alone.
+
+**The causes.**
+- The model took each event's last set as the one with `MAX(round_number)`. The number starts again in every bracket and
+  on both sides of it, so pool sets came back: Raydish's win over levetating for Trial of Heimdall's grand final. The
+  view has no opponent column either, and no template gave a player's last sets.
+- A leaderboard's title was built from the mode, region and year. The call's `event="worlds"` was dropped, and the
+  strip at the top said only "at the 36 events the name means".
+
+**What changed.**
+- `last_sets(player_id, top, mode, year, since, until, event, region)`: a player's last set at each event, with its round,
+  opponents and score. The order is `losers_runs`' own (`in_order`). It says when a DQ came after that set, and
+  tells the events where the player was a no-show from those with no sets stored. Offered only on a build with bracket rounds, so eval-v1's prompt and tools are unchanged.
+- `tools.orders_by_round`: a query that takes the highest `round_number` without telling brackets apart isn't run, and
+  the error points to `last_sets`. The prompt's line on `v_bracket_sets` says why too.
+- Card titles name the event, time window and `never_won`, for duos the region and year too, and the strip names the
+  event. A title too long for its line is made smaller.
+
+**Offline.** On the live build, `last_sets` was run for all 152 players with a win: of 863 wins, the last set was won in
+every one, and was in the grand final in all but one, whose final was a DQ that the note reports. The check refuses the 4
+queries behind the Discord answer and none of the 894 distinct queries recorded.
+
+**With the model.** Four questions on the live setup: the original two, whom Boomie beat to win Worlds in 2v2, and who
+knocked them out of their last 5 1v1 events. Raydish's 6 deciding sets were all right. The GOAT question took another
+reading this time, so the Worlds card was checked by drawing it directly. The last one skipped DreamHack Valencia 2023
+without saying so. Boomie was a no-show there, and the note had wrongly said no sets were stored, so the two now have notes of their own.
+
+**Decided.** Kept, and the user approved its deploy the same day.
+
 ## 2026-12-29: "finished second to" counts tournaments, not sets
 
 **What prompted it.** On q44 (how often Ahmet finished second to Godly in 2026: 3), 3.1 Flash-Lite was wrong in 3 of 3 runs

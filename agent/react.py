@@ -65,8 +65,8 @@ from number_check import (Claim, Evidence, Window, claims as number_claims, left
                           without)
 from templates import PLAYER_ARGUMENTS, TEMPLATES  # noqa: E402
 from tools import (CONFIDENT, SNAPSHOT, SQL_SECONDS, TOKEN_BUDGET, EventResolver, Resolver, connect,  # noqa: E402
-                   SETS_COUNTED, counts_sets_by_placement, has_records, has_rounds, mixed_conditions, name_filters,
-                   player_ids, region_guesses, run_sql, tables)
+                   ROUNDS_RESTART, SETS_COUNTED, counts_sets_by_placement, has_records, has_rounds, mixed_conditions, name_filters,
+                   orders_by_round, player_ids, region_guesses, run_sql, tables)
 
 MODEL = "qwen3:30b"  # the web app reads it too (app/server/runner.py on claude/web-app)
 OPTIONS = {"num_ctx": 32768, "num_predict": 8192}  # plus the seed. The comparison's 16,384-token context is too small
@@ -512,14 +512,15 @@ NO_ROUNDS = {"rounds_choice": "", "rounds_view": "", "final_rule": (
     " loser_id. For one player's")}
 ROUNDS = {
     "rounds_choice": ("\n  - the longest losers' (lower) bracket runs, a player's, or those ending in a grand final reset:"
-                      " losers_runs"),
+                      " losers_runs"
+                      "\n  - whom a player beat in the final of each win (top=1), or who knocked them out of each event: last_sets"),
     "rounds_view": (
         "\n- v_bracket_sets(player_id, match_id, event_id, competition_key, mode, format, start_date, start_time,"
         " bracket_group,\n  bracket_side, round_number, round_name, grand_final, in_last_bracket, side, side_players,"
         " won, games_won,\n  games_lost, is_scored): one row per person per counted set, with its place in its bracket."
         " bracket_side is\n  'winners', 'losers' or 'grand'; grand_final is 1 for a grand final's first set and 2 for"
         " its reset. An event can\n  have several brackets, each a bracket_group (pools, then a top 8), and"
-        " in_last_bracket is 1 in the one with its\n  grand final. Filter by player_id or event_id."),
+        " in_last_bracket is 1 in the one with its\n  grand final. round_number\n  starts again in each bracket and side, so never take the highest as the last set. Filter by player_id or event_id."),
     "final_rule": ("Each set's\n  round is in v_bracket_sets, by match_id: an event's grand final has bracket_side ="
                    " 'grand' there.\n  Filter by event_id, winner_id or loser_id. For one player's")}
 
@@ -698,6 +699,8 @@ class Tools:
         if name == "run_sql":
             value = arguments.get("query")
             if isinstance(value, str) and value.strip():
+                if orders_by_round(value):
+                    return {"error": ROUNDS_RESTART}
                 guesses = region_guesses(value, self.events)
                 if guesses:
                     return {"error": f"{listed(guesses)} matches letters inside other words ('Australia' and 'Final' hold"

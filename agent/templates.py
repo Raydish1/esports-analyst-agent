@@ -510,6 +510,7 @@ def yes_or_no(value, name):
 
 
 DQS_NAMED = 5
+LAST_SETS_BUDGET = 3000  # tokens of last_sets' rows, the newest kept: its notes fit beside them in TOKEN_BUDGET
 
 
 def last_set_dqs(query, player):
@@ -1966,6 +1967,93 @@ def event_runs(event_id, date, mode, sets, sides, first):
     return runs
 
 
+def last_sets(query, tools, player_id, top=None, mode=None, year=None, since=None, until=None, event=None, region=None):
+    """The last set a player played at each event, with the opponents: for a win, the set that won it. Asked for the
+    last set of each of Raydish's wins with the opponent, the model took MAX(round_number), which starts again in every
+    bracket, and named opponents from the pools (2026-12-29). The order is in_order's, as for losers_runs."""
+    player, name, given = person(tools, player_id)
+    top = None if top is None else whole(top, "top")
+    mode = None if mode is None else one_mode(mode)
+    narrow = narrowing(tools, year, since, until, event, region)
+    if narrow.found and not narrow.found.usable:
+        return unanswered("last_sets", narrow.found, query)
+    where, scope = conditions(mode, narrow)
+    where = [f"r.player_id = {player}"] + ([f"r.placement <= {top}"] if top else []) + where
+    results = query.rows("SELECT r.event_id, r.start_date, r.tournament_name, r.event_name, r.mode, r.format, r.placement"
+                         f" FROM v_results r WHERE {' AND '.join(where)} ORDER BY r.start_time DESC, r.mode")
+    ids = ", ".join(quoted(r[0]) for r in results) or "NULL"
+    columns = ("m.event_id, m.match_id, m.bracket_group, m.bracket_side, m.round_number, m.round_name, m.start_time,"
+               " m.winner_side, COALESCE(m.winner_side, m.reported_winner_side), m.side1_score, m.side2_score, m.is_scored")
+    paths, finals = {}, {}
+    for event_id, match_id, *rest, side in query.rows(
+            f"SELECT {columns}, mp.side FROM players i JOIN match_players mp ON mp.player_id = i.player_id"
+            f" JOIN matches m ON m.match_id = mp.match_id WHERE i.canonical_id = {player} AND m.event_id IN ({ids})"
+            " AND (m.winner_side IS NOT NULL OR m.is_no_contest = 1)"):
+        paths.setdefault(event_id, []).append((BracketSet._make(rest), side, match_id))
+    for event_id, match_id, *rest in query.rows(
+            f"SELECT {columns} FROM matches m WHERE m.event_id IN ({ids}) AND m.bracket_side = 'grand'"):
+        finals.setdefault(event_id, {})[match_id] = BracketSet._make(rest)
+    first = dict(query.rows("SELECT m.bracket_group, MIN(m.start_time) FROM matches m"
+                            f" WHERE m.event_id IN ({ids}) GROUP BY m.bracket_group"))
+
+    ended = {}  # event_id: the last set played, its side and ID, whether it's a reset, and whether a DQ or forfeit came after
+    for event_id, path in paths.items():
+        path = in_order(path, first, last_bracket(finals.get(event_id, {}), first))
+        played = [entry for entry in path if entry[0].winner]
+        if played:
+            s, side, match_id = played[-1]
+            reset = s.bracket == "grand" and any(p.bracket == "grand" and p.group == s.group for p, _, _ in played[:-1])
+            ended[event_id] = (s, side, match_id, reset, path[-1][2] != match_id)
+    others = {}
+    for match_id, side, pid in query.rows(
+            "SELECT DISTINCT mp.match_id, mp.side, p.canonical_id FROM match_players mp JOIN players p ON p.player_id ="
+            f" mp.player_id WHERE mp.match_id IN ({', '.join(quoted(e[2]) for e in ended.values()) or 'NULL'})"):
+        others.setdefault((match_id, side), []).append(pid)
+
+    names, rows, after, absent, missing = tools.resolver.names, [], [], [], []
+    for event_id, date, tournament, event_said, counts_as, form, placement in results:
+        label = event_name(tournament, event_said)
+        if event_id not in ended:
+            (absent if event_id in paths else missing).append(f"{label} ({counts_as})")
+            continue
+        s, side, match_id, reset, no_contest = ended[event_id]
+        against = sorted(others.get((match_id, 3 - side), []), key=lambda p: str(names.get(p, p)).casefold())
+        mine, theirs = ((s.score1, s.score2) if side == 1 else (s.score2, s.score1)) if s.scored else (None, None)
+        if no_contest:
+            after.append(f"{label} ({counts_as})")
+        rows.append([date, label, f"{counts_as} (crew battle)" if form == "crew_battle" else counts_as, placement,
+                     f"{s.name} (the reset)" if reset and "reset" not in (s.name or "").casefold() else s.name,
+                     " / ".join(str(names.get(p, p)) for p in against), against, "won" if s.winner == side else "lost",
+                     mine, theirs])
+    shown = list(rows)
+    while tokens(json.dumps(shown, ensure_ascii=False)) > LAST_SETS_BUDGET:
+        shown.pop()
+    notes = ((narrow.found.notes + status_notes(query, narrow.found.events)) if narrow.found else []) + narrow.notes
+    if given != player:
+        notes.append(merged(given, player, name))
+    notes.append(f"Each row is the last set {name} played at that event, from their side: at an event they won, the set"
+                 " that won it; at any other, usually the one that put them out. player_games and opponent_games are its games.")
+    if any(r[5] == "crew_battle" for r in results if r[0] in ended):
+        notes.append("In a crew battle, the opponents are the whole crew. Say so.")
+    if len(shown) < len(rows):
+        notes.append(f"Only the newest {len(shown)} of {len(rows)} are shown: say so, or narrow with a year or a window.")
+    for events, said in ((after, "A DQ or a forfeit came after the last set played at {}: the event ended for {name} on"
+                                 " that, not on the set shown. Say so."),
+                         (absent, "{name} was a no-show at {}: placed, but every set there was a DQ or a forfeit, so no"
+                                  " set was played and it isn't listed. Say so."),
+                         (missing, "The data has no sets of {name}'s at {}, so it isn't listed. Say so.")):
+        if events:
+            some = joined(events[:DQS_NAMED]) + (f" and {len(events) - DQS_NAMED} more" if len(events) > DQS_NAMED else "")
+            notes.append(said.format(some, name=name))
+    if not results:
+        notes.append(f"{name} has no such result in the data.")
+    return observation("last_sets", scope, notes, [
+        table(f"{name}'s last set at each event{f' among their {cut(top)}' if top else ''}, newest first",
+              ["date", "event", "mode", "placement", "round", "opponent", "opponent_id", "result", "player_games",
+               "opponent_games"], shown) if shown else None], query.ran,
+        player={"player_id": player, "name": name}, event=narrow.found and narrow.found.about)
+
+
 def losers_runs(query, tools, top=5, mode=None, player_id=None, ended=None, year=None, since=None, until=None,
                 event=None, region=None):
     """Runs through the losers' bracket, the longest first: a side's losers sets won in a row at one event, every
@@ -2310,6 +2398,23 @@ TEMPLATES = {t.name: t for t in (
          "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         (), losers_runs, needs_rounds=True),
+    Template(
+        "last_sets",
+        "The last set a player played at each official event, newest first: its round, opponents, result and score, with"
+        " the player's placement there. top=1 keeps the events they won, where it's the deciding set of the grand final."
+        " Use it for whom a player beat in the final to win each of their titles, their winning or last sets, whom they"
+        " lost to in the grand finals they lost (top=2), or who knocked them out of each event, narrowed to a mode, a"
+        " year, a time window, a region or an event when the question is.",
+        {"player_id": {"type": "integer", "description": "the player's player_id, from resolve_player"},
+         "top": {"type": "integer", "description": "only events where they placed this or better: 1 for their wins; leave"
+                                                   " out for every event"},
+         "mode": {"type": "string", "enum": ["1v1", "2v2"], "description": "one mode only; leave out for both"},
+         "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
+         "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
+         "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
+         "region": REGION,
+         "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
+        ("player_id",), last_sets, needs_rounds=True),
     Template(
         "rank_records",
         "Players ranked by how many tournaments they finished with one set record, such as 0-2: no set won and"
