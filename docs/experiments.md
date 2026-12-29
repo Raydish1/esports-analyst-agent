@@ -2,6 +2,48 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-29: "finished second to" counts tournaments, not sets
+
+**What prompted it.** On q44 (how often Ahmet finished second to Godly in 2026: 3), 3.1 Flash-Lite was wrong in 3 of 3 runs
+on 2026-12-28 and 3.5 in 2 of 3. Qwen had it right in November.
+
+**The cause.** Four of the five wrong answers said 5. They counted the rows of `v_sets_1v1` where Zivai beat Ahmet_ with
+the loser placed 2nd: 5 sets, over 3 events. The view holds both players' placements, and on eval-v1 the prompt gives
+the same condition as the way to find an event's final. But finalists often meet twice: the winner beat the runner-up more than once
+at 268 of the 351 events where they won a set against them. Nothing said how to count one player finishing behind
+another, and the one example retrieved (ex13) counts a single player's 2nd places. The fifth answer said 1, the sets
+Ahmet_ won.
+
+**What changed** (`ba82a20`).
+- The prompt says that finishing behind another player counts tournaments, from `v_results` joined to itself, and that
+  two players can have several sets at one event.
+- ex43, "How many times has M for Mini finished second to Addymestic?" (3; counting sets gives 4), brings the bank to 43.
+- `tools.counts_sets_by_placement`: a count of `v_sets_1v1` rows picked by placement comes back with a note that it
+  counts sets, and how to count events.
+
+**Offline.** The agent, retrieval, harness, number check, pipeline and web app tests pass, as do the 61 result checks. The
+43 examples have no problems, and the number check's replay flags nothing in 135 runs. In the 1,329 `run_sql` calls
+recorded, the new check matches 5, all from the four wrong runs that said 5.
+
+**With the models.** Eight of the 45 questions, about placements and sets, at three seeds
+(`20261229-second-to-3.1-flash-lite`, `20261229-second-to-3.5-flash-lite`), beside the same questions on 2026-12-28:
+
+| | 3.1 before | 3.1 after | 3.5 before | 3.5 after |
+|---|---|---|---|---|
+| q44 right | 0 of 3 | 3 of 3 | 1 of 3 | 3 of 3 |
+| All eight questions right | 18 of 24 | 23 of 24 | 19 of 24 | 24 of 24 |
+
+- Two new questions on the live build, with the live prompt: how often wrenchd came runner-up to sandstorm in 1v1, and how many
+  tournaments Boomie ended up 2nd behind sandstorm (6 each). Both models are right in 3 of 3 runs on each.
+- ex43 was retrieved in all 18 runs of these three questions, and every query joined `v_results` to itself. So the new check never
+  fired, and it isn't measured with a model.
+- No question got worse. The gains on q04, q23 and q41 (3.1: 2 runs, 3.5: 3 runs) can't be credited to this change, which doesn't touch
+  them. q41 is still partly right in one 3.1 run.
+- The verdicts are drafts until the user confirms them. q44 is tuned on now, so it no longer measures anything new.
+- Cost: 95 model requests on 3.1 and 90 on 3.5.
+
+**Decided.** Kept. Not deployed.
+
 ## 2026-12-28: the 45 questions on both Flash-Lite models
 
 **What it asked.** The public site has answered on Gemini's free models since 2026-12-21, but the evaluation hadn't been
@@ -44,7 +86,7 @@ quota stop.
 **Not covered.** eval-v1 has no set records, and no question asks about DQs, so neither run tests the changes of
 2026-12-26 and 2026-12-27 to 0-2 records and DQs.
 
-**Decided.** Nothing yet. q44 is the one clear regression from November.
+**Decided.** q44 is the one clear regression from November, fixed on 2026-12-29 (above).
 
 ## 2026-12-27: a "didn't DQ" needs `player_results`
 

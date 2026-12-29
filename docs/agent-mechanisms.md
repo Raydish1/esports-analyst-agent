@@ -501,6 +501,9 @@ The user then approved the two proposals that followed (in the log):
 - **A tournament's set record** (M2). `rank_records` counts who went 0-2, or another record, from `v_set_records`. It
   counts played sets only, so an opponent's DQ is no win. "Last place" is a record of its own (`record="last"`): 0-2 with
   no round passed by a DQ, and its note makes the answer say so.
+- **Second behind another player** (M2, 2026-12-29). It counts tournaments, from `v_results` joined to itself (ex43).
+  `v_sets_1v1` holds placements too, and finalists often meet twice, so a count of its rows picked by placement comes
+  back with a note that it counts sets (`tools.counts_sets_by_placement`).
 - **No-shows** (M2, M3). `player_results` marks the placements of a player who never played a set (`v_no_shows`), and
   `played_only` leaves them out. It also marks a DQ after playing (`last_set_dqs`), and at a named event its note says
   whether the player DQ'd. `claim_check.unfiltered_dqs` sends back "excluding DQs" when no lookup did that, and

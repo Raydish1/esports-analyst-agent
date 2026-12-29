@@ -1,0 +1,1137 @@
+[
+ {
+  "id": "q04",
+  "set": "existing",
+  "category": "head_to_head",
+  "seed": 0,
+  "arm": "on",
+  "question": "What does Impala vs Balloonboy's history look like?",
+  "expected": "Impala leads BBBalloonBoy 2-1 in 1v1 sets at official events (8-4 in games), DQs and forfeits left out: - Trial of Frigg - North America (Moose Wars), 2024-03-17: Impala won 3-0 - Trial of Skuld - North America, 2024-08-04: Impala won 3-1 - Brawlhalla World Championship Expo 2024 (BCX 2024), 2024-11-15: BBBalloonBoy won 3-2 They never met in 2v2. Both placed at 23 of the same official 1v1 events and 3 of the same 2v2 events.",
+  "outcome": "answered",
+  "answer": "At official events, in 1v1, Impala has a 2–1 set record against BBBalloonBoy (formerly BalloonBoy), winning 8 games and losing 4 across their 3 meetings:\n\n- **Trial of Frigg - North America (Moose Wars)** (2024-03-17): Impala won 3–0\n- **Trial of Skuld - North America** (2024-08-04): Impala won 3–1\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): BBBalloonBoy won 3–2\n\nIn 2v2, Impala and BBBalloonBoy have not met on opposing teams.",
+  "stage1": {
+   "result": "pass",
+   "detail": "Impala: queried with it; Balloonboy: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "head_to_head",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex05",
+    "head_to_head",
+    0.842
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 3.0,
+  "output_tokens": 233,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "head_to_head": 1
+  }
+ },
+ {
+  "id": "q20",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 0,
+  "arm": "on",
+  "question": "what was the score of the 1v1 grand final at dreamhack valencia 2023",
+  "expected": "Zivai (formerly Godly) beat Impala 3-0 in the 1v1 grand final of DreamHack Valencia 2023. There was no bracket reset: Zivai came from the winners' side without losing a set (8-0 at the event), and Impala, who had lost the winners' semi-final to luna, came through the losers' side.",
+  "outcome": "answered",
+  "answer": "At DreamHack Valencia 2023, Zivai defeated Impala 3–0 in the 1v1 grand final.",
+  "stage1": {
+   "result": "pass",
+   "detail": "dreamhack valencia 2023: IDs in a query"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "event_final",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex29",
+    "event_final",
+    0.884
+   ],
+   [
+    "ex01",
+    "event_winner",
+    0.881
+   ],
+   [
+    "ex35",
+    "upsets",
+    0.829
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 13.7,
+  "output_tokens": 146,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_event": 1,
+   "run_sql": 1
+  }
+ },
+ {
+  "id": "q23",
+  "set": "existing",
+  "category": "head_to_head",
+  "seed": 0,
+  "arm": "on",
+  "question": "kingdom | godly vs impala head to head",
+  "expected": "Zivai (formerly Kingdom | Godly) and Impala are even at 3-3 in 1v1 sets at official events, 12-9 in games to Zivai: - Brawlhalla World Championship Expo 2022 (2022-11-04): Impala won 3-0 and 3-1 - DreamHack San Diego 2023 (2023-04-07): Impala won 3-2 - DreamHack Valencia 2023 (2023-07-07): Zivai won 3-0 - Brawlhalla World Championship Expo 2023 (2023-11-03): Zivai won 3-0 - Brawlhalla World Championship Expo 2024 (2024-11-15): Zivai won 3-0 They never met in 2v2.",
+  "outcome": "answered",
+  "answer": "At official events, in 1v1, Zivai (formerly Godly) and Impala have played 6 sets against each other, with each player winning 3 sets:\n\n- **Brawlhalla World Championship Expo 2022** (2022-11-04): Impala won 3–0\n- **Brawlhalla World Championship Expo 2022** (2022-11-04): Impala won 3–1\n- **DreamHack San Diego 2023** (2023-04-07): Impala won 3–2\n- **DreamHack Valencia 2023** (2023-07-07): Zivai won 3–0\n- **Brawlhalla World Championship Expo 2023** (2023-11-03): Zivai won 3–0\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): Zivai won 3–0\n\nIn total games, Zivai won 12 and lost 9. Kingdom and Impala have no recorded 1v1 sets against each other, and neither player duo met on opposing teams in 2v2.",
+  "stage1": {
+   "result": "pass",
+   "detail": "kingdom | godly: queried with it; impala: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "3 query results"
+  },
+  "shape": "new shape",
+  "group": "existing, new shape",
+  "label": "head_to_head",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 3.2,
+  "output_tokens": 404,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 3,
+   "head_to_head": 2
+  }
+ },
+ {
+  "id": "q27",
+  "set": "existing",
+  "category": "head_to_head",
+  "seed": 0,
+  "arm": "on",
+  "question": "whats bbballoonboy's 1v1 record vs impala",
+  "expected": "BBBalloonBoy is 1-2 against Impala in 1v1 sets at official events (4-8 in games): lost 0-3 at the Trial of Frigg NA (2024-03-17) and 1-3 at the Trial of Skuld NA (2024-08-04), won 3-2 at BCX 2024 (2024-11-15).",
+  "outcome": "answered",
+  "answer": "In 1v1 official sets, BBBalloonBoy won 1 and lost 2 against Impala, with a record of 4 games won and 8 games lost across 3 sets.\n\nTheir individual sets:\n- **Trial of Frigg - North America**: Impala won 3–0\n- **Trial of Skuld - North America**: Impala won 3–1\n- **Brawlhalla World Championship Expo 2024**: BBBalloonBoy won 3–2",
+  "stage1": {
+   "result": "pass",
+   "detail": "bbballoonboy: queried with it; impala: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "known shape",
+  "group": "existing, known shape",
+  "label": "head_to_head",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex05",
+    "head_to_head",
+    0.885
+   ],
+   [
+    "ex28",
+    "set_record",
+    0.883
+   ],
+   [
+    "ex19",
+    "best_record",
+    0.871
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 12.8,
+  "output_tokens": 183,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "head_to_head": 1
+  }
+ },
+ {
+  "id": "q39",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 0,
+  "arm": "on",
+  "question": "who has more medals, boomie or sandstorm?",
+  "expected": "Boomie, with 80 medals (top-3 placements at official events) to gdsandstorm's 69: - Boomie: 1v1 12 gold, 11 silver, 11 bronze (34); 2v2 32, 8 and 6 (46) - gdsandstorm: 1v1 30, 6 and 6 (42); 2v2 18, 4 and 5 (27) gdsandstorm has more wins (48 to 44), and Boomie more medals.",
+  "outcome": "answered",
+  "answer": "At official events, Boomie has more total medals (80 medals: 44 firsts, 19 seconds, 17 thirds) than gdsandstorm (69 medals: 48 firsts, 10 seconds, 11 thirds). However, gdsandstorm has more first-place finishes (wins).",
+  "stage1": {
+   "result": "pass",
+   "detail": "boomie: queried with it; sandstorm: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "6 query results"
+  },
+  "shape": "known shape",
+  "group": "existing, known shape",
+  "label": "comparison",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex26",
+    "comparison",
+    0.866
+   ],
+   [
+    "ex12",
+    "medals",
+    0.858
+   ],
+   [
+    "ex18",
+    "ranking",
+    0.847
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 25.4,
+  "output_tokens": 155,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "player_results": 2
+  }
+ },
+ {
+  "id": "q40",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 0,
+  "arm": "on",
+  "question": "who has raydish lost to the most in 1v1",
+  "expected": "gdsandstorm: 10 of Raydish's 1v1 set losses at official events came against gdsandstorm (Raydish is 3-10 against them). Next: luna 8 (1-8), Marckiem00 7 (6-7) and BBBalloonBoy 6 (4-6).",
+  "outcome": "answered",
+  "answer": "At official events in 1v1, Raydish has lost the most sets to **sandstorm** (recorded as gdsandstorm), with 10 losses against 3 wins across 13 sets. \n\nThe players Raydish has lost to the most are:\n1. **sandstorm** – 10 losses (3 wins, 13 sets)\n2. **luna** – 8 losses (1 win, 9 sets)\n3. **Marckiem00** – 7 losses (6 wins, 13 sets)\n4. **BBBalloonBoy** – 6 losses (4 wins, 10 sets)\n5. **Mounir** – 4 losses (0 wins, 4 sets)",
+  "stage1": {
+   "result": "pass",
+   "detail": "raydish: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "known shape",
+  "group": "existing, known shape",
+  "label": "opponents",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex32",
+    "most_played_pair",
+    0.883
+   ],
+   [
+    "ex19",
+    "best_record",
+    0.867
+   ],
+   [
+    "ex20",
+    "opponents",
+    0.846
+   ]
+  ],
+  "checks": [],
+  "fired": {
+   "scope check, calls refused": 1
+  },
+  "steps": 5,
+  "model_seconds": 22.0,
+  "output_tokens": 390,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 1,
+   "rank_pairs": 2,
+   "run_sql": 1
+  }
+ },
+ {
+  "id": "q41",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 0,
+  "arm": "on",
+  "question": "Who has won the most 1v1 world championships?",
+  "expected": "gdsandstorm, with 3: 2018 (DreamHack Atlanta 2018), 2019 (DreamHack Atlanta 2019) and 2020, when the World Championship was held separately in five regions (gdsandstorm won North America's). yüz has 2 (BCX 2023 and 2024). Counting only the single worldwide championships, leaving out 2020 and 2021's regional ones, gdsandstorm and yüz tie at 2.",
+  "outcome": "answered",
+  "answer": "By official 1v1 wins at the World Championship (including regional championships held for Worlds 2020 and 2021), **sandstorm** has won the most with 3 titles. \n\nBehind him, **yüz** has won 2 titles, and several players have won 1.",
+  "stage1": {
+   "result": "n/a",
+   "detail": "names no player or event"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "1 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "ranking",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex17",
+    "ranking",
+    0.894
+   ],
+   [
+    "ex30",
+    "ranking",
+    0.888
+   ],
+   [
+    "ex01",
+    "event_winner",
+    0.883
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 2,
+  "model_seconds": 2.0,
+  "output_tokens": 96,
+  "name_swaps": 0,
+  "tools": {
+   "rank_players": 1
+  }
+ },
+ {
+  "id": "q44",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 0,
+  "arm": "on",
+  "question": "How many times did Ahmet finish second to Godly in 2026?",
+  "expected": "3 times, all in 1v1 at official events, each won by Zivai (formerly Godly) with Ahmet_ 2nd: the Spring (2026-04-25), Summer (2026-07-18) and Autumn (2026-09-19) Championships - Europe 2026.",
+  "outcome": "answered",
+  "answer": "In 2026, Ahmet_ finished second to Zivai (formerly Godly) 3 times at official events (all in 1v1).",
+  "stage1": {
+   "result": "pass",
+   "detail": "Ahmet: queried with it; Godly: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "1 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "placements",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex43",
+    "placements",
+    0.88
+   ],
+   [
+    "ex13",
+    "placements",
+    0.868
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 27.7,
+  "output_tokens": 188,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "run_sql": 1
+  }
+ },
+ {
+  "id": "q04",
+  "set": "existing",
+  "category": "head_to_head",
+  "seed": 1,
+  "arm": "on",
+  "question": "What does Impala vs Balloonboy's history look like?",
+  "expected": "Impala leads BBBalloonBoy 2-1 in 1v1 sets at official events (8-4 in games), DQs and forfeits left out: - Trial of Frigg - North America (Moose Wars), 2024-03-17: Impala won 3-0 - Trial of Skuld - North America, 2024-08-04: Impala won 3-1 - Brawlhalla World Championship Expo 2024 (BCX 2024), 2024-11-15: BBBalloonBoy won 3-2 They never met in 2v2. Both placed at 23 of the same official 1v1 events and 3 of the same 2v2 events.",
+  "outcome": "answered",
+  "answer": "At official events, Impala's 1v1 record against BBBalloonBoy (formerly BalloonBoy) is 2 wins and 1 loss (8 games won, 4 games lost) across 3 sets.\n\nTheir 1v1 sets:\n- **Trial of Frigg - North America (Moose Wars)** (2024-03-17): Impala won 3–0.\n- **Trial of Skuld - North America** (2024-08-04): Impala won 3–1.\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): BBBalloonBoy (formerly BalloonBoy) won 3–2.\n\nThey never met on opposite teams in 2v2.",
+  "stage1": {
+   "result": "pass",
+   "detail": "Impala: queried with it; Balloonboy: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "head_to_head",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex05",
+    "head_to_head",
+    0.842
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 5.2,
+  "output_tokens": 243,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "head_to_head": 1
+  }
+ },
+ {
+  "id": "q20",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 1,
+  "arm": "on",
+  "question": "what was the score of the 1v1 grand final at dreamhack valencia 2023",
+  "expected": "Zivai (formerly Godly) beat Impala 3-0 in the 1v1 grand final of DreamHack Valencia 2023. There was no bracket reset: Zivai came from the winners' side without losing a set (8-0 at the event), and Impala, who had lost the winners' semi-final to luna, came through the losers' side.",
+  "outcome": "answered",
+  "answer": "At DreamHack Valencia 2023, in the 1v1 grand final, Zivai defeated Impala with a score of 3-0.",
+  "stage1": {
+   "result": "pass",
+   "detail": "dreamhack valencia 2023: IDs in a query"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "event_final",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex29",
+    "event_final",
+    0.884
+   ],
+   [
+    "ex01",
+    "event_winner",
+    0.881
+   ],
+   [
+    "ex35",
+    "upsets",
+    0.829
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 11.8,
+  "output_tokens": 155,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_event": 1,
+   "run_sql": 1
+  }
+ },
+ {
+  "id": "q23",
+  "set": "existing",
+  "category": "head_to_head",
+  "seed": 1,
+  "arm": "on",
+  "question": "kingdom | godly vs impala head to head",
+  "expected": "Zivai (formerly Kingdom | Godly) and Impala are even at 3-3 in 1v1 sets at official events, 12-9 in games to Zivai: - Brawlhalla World Championship Expo 2022 (2022-11-04): Impala won 3-0 and 3-1 - DreamHack San Diego 2023 (2023-04-07): Impala won 3-2 - DreamHack Valencia 2023 (2023-07-07): Zivai won 3-0 - Brawlhalla World Championship Expo 2023 (2023-11-03): Zivai won 3-0 - Brawlhalla World Championship Expo 2024 (2024-11-15): Zivai won 3-0 They never met in 2v2.",
+  "outcome": "answered",
+  "answer": "At official events, Zivai (formerly Godly) and Impala have faced each other six times in 1v1 sets, tied with 3 wins and 3 losses each. Across those sets, Zivai won 12 games and lost 9. \n\nHere are the sets between them, from oldest to newest:\n- **Brawlhalla World Championship Expo 2022** (2022-11-04): Impala won 3–0\n- **Brawlhalla World Championship Expo 2022** (2022-11-04): Impala won 3–1\n- **DreamHack San Diego 2023** (2023-04-07): Impala won 3–2\n- **DreamHack Valencia 2023** (2023-07-07): Zivai won 3–0\n- **Brawlhalla World Championship Expo 2023** (2023-11-03): Zivai won 3–0\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): Zivai won 3–0\n\nIn 2v2, they never met on opposite teams at official events.",
+  "stage1": {
+   "result": "pass",
+   "detail": "kingdom | godly: queried with it; impala: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "new shape",
+  "group": "existing, new shape",
+  "label": "head_to_head",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 15.5,
+  "output_tokens": 357,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "head_to_head": 1
+  }
+ },
+ {
+  "id": "q27",
+  "set": "existing",
+  "category": "head_to_head",
+  "seed": 1,
+  "arm": "on",
+  "question": "whats bbballoonboy's 1v1 record vs impala",
+  "expected": "BBBalloonBoy is 1-2 against Impala in 1v1 sets at official events (4-8 in games): lost 0-3 at the Trial of Frigg NA (2024-03-17) and 1-3 at the Trial of Skuld NA (2024-08-04), won 3-2 at BCX 2024 (2024-11-15).",
+  "outcome": "answered",
+  "answer": "At official events, in 1v1, BBBalloonBoy has won 1 and lost 2 sets against Impala (winning 4 games and losing 8 across those 3 sets). \n\nHere are the individual sets between them, from oldest to newest:\n- **Trial of Frigg - North America (Moose Wars)** (2024-03-17): Impala defeated BBBalloonBoy 3–0.\n- **Trial of Skuld - North America** (2024-08-04): Impala defeated BBBalloonBoy 3–1.\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): BBBalloonBoy defeated Impala 3–2.",
+  "stage1": {
+   "result": "pass",
+   "detail": "bbballoonboy: queried with it; impala: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "known shape",
+  "group": "existing, known shape",
+  "label": "head_to_head",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex05",
+    "head_to_head",
+    0.885
+   ],
+   [
+    "ex28",
+    "set_record",
+    0.883
+   ],
+   [
+    "ex19",
+    "best_record",
+    0.871
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 25.6,
+  "output_tokens": 238,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "head_to_head": 1
+  }
+ },
+ {
+  "id": "q39",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 1,
+  "arm": "on",
+  "question": "who has more medals, boomie or sandstorm?",
+  "expected": "Boomie, with 80 medals (top-3 placements at official events) to gdsandstorm's 69: - Boomie: 1v1 12 gold, 11 silver, 11 bronze (34); 2v2 32, 8 and 6 (46) - gdsandstorm: 1v1 30, 6 and 6 (42); 2v2 18, 4 and 5 (27) gdsandstorm has more wins (48 to 44), and Boomie more medals.",
+  "outcome": "answered",
+  "answer": "At official events across 1v1 and 2v2, Boomie has more total medals with 80 (44 gold, 19 silver, and 17 bronze), while gdsandstorm has 69 total medals (48 gold, 10 silver, and 11 bronze). \n\nWhen looking specifically at gold medals (1st place finishes), gdsandstorm has more with 48 gold medals compared to Boomie's 44.",
+  "stage1": {
+   "result": "pass",
+   "detail": "boomie: queried with it; sandstorm: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "6 query results"
+  },
+  "shape": "known shape",
+  "group": "existing, known shape",
+  "label": "comparison",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex26",
+    "comparison",
+    0.866
+   ],
+   [
+    "ex12",
+    "medals",
+    0.858
+   ],
+   [
+    "ex18",
+    "ranking",
+    0.847
+   ]
+  ],
+  "checks": [
+   "number_check"
+  ],
+  "fired": {
+   "number check, sent back": 1
+  },
+  "steps": 4,
+  "model_seconds": 7.2,
+  "output_tokens": 271,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "player_results": 2
+  }
+ },
+ {
+  "id": "q40",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 1,
+  "arm": "on",
+  "question": "who has raydish lost to the most in 1v1",
+  "expected": "gdsandstorm: 10 of Raydish's 1v1 set losses at official events came against gdsandstorm (Raydish is 3-10 against them). Next: luna 8 (1-8), Marckiem00 7 (6-7) and BBBalloonBoy 6 (4-6).",
+  "outcome": "answered",
+  "answer": "At official events, in 1v1, Raydish has lost to the most opponents:\n\n1. **gdsandstorm**: 10 losses (and 3 wins in 13 matches)\n2. **Luna**: 8 losses (and 1 win in 9 matches)\n3. **Marckiem00**: 7 losses (and 6 wins in 13 matches)\n4. **BBBalloonBoy**: 6 losses (and 4 wins in 10 matches)\n5. **Mounir**: 4 losses (and 0 wins in 4 matches)",
+  "stage1": {
+   "result": "pass",
+   "detail": "raydish: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "1 query results"
+  },
+  "shape": "known shape",
+  "group": "existing, known shape",
+  "label": "opponents",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex32",
+    "most_played_pair",
+    0.883
+   ],
+   [
+    "ex19",
+    "best_record",
+    0.867
+   ],
+   [
+    "ex20",
+    "opponents",
+    0.846
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 14.5,
+  "output_tokens": 237,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 1,
+   "run_sql": 1
+  }
+ },
+ {
+  "id": "q41",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 1,
+  "arm": "on",
+  "question": "Who has won the most 1v1 world championships?",
+  "expected": "gdsandstorm, with 3: 2018 (DreamHack Atlanta 2018), 2019 (DreamHack Atlanta 2019) and 2020, when the World Championship was held separately in five regions (gdsandstorm won North America's). yüz has 2 (BCX 2023 and 2024). Counting only the single worldwide championships, leaving out 2020 and 2021's regional ones, gdsandstorm and yüz tie at 2.",
+  "outcome": "answered",
+  "answer": "By official 1v1 wins at the World Championship (including the regional championships held for Worlds 2020 and 2021), **sandstorm** has won the most with 3 titles. \n\n**yüz** follows in second place with 2 titles, and several players are tied for third place with 1 title each (Cody Travis, Dummy, Impala, Kylar Alice, LX, Marckiem00, PavelskiBH, SireXDD, Swata, TigerBrawlhalla, ZEEKO, and powerbh).",
+  "stage1": {
+   "result": "n/a",
+   "detail": "names no player or event"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "1 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "ranking",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex17",
+    "ranking",
+    0.894
+   ],
+   [
+    "ex30",
+    "ranking",
+    0.888
+   ],
+   [
+    "ex01",
+    "event_winner",
+    0.883
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 2,
+  "model_seconds": 4.4,
+  "output_tokens": 149,
+  "name_swaps": 0,
+  "tools": {
+   "rank_players": 1
+  }
+ },
+ {
+  "id": "q44",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 1,
+  "arm": "on",
+  "question": "How many times did Ahmet finish second to Godly in 2026?",
+  "expected": "3 times, all in 1v1 at official events, each won by Zivai (formerly Godly) with Ahmet_ 2nd: the Spring (2026-04-25), Summer (2026-07-18) and Autumn (2026-09-19) Championships - Europe 2026.",
+  "outcome": "answered",
+  "answer": "In 2026, Ahmet_ finished second to Zivai (formerly Godly) 3 times at official events (all in 1v1).",
+  "stage1": {
+   "result": "pass",
+   "detail": "Ahmet: queried with it; Godly: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "1 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "placements",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex43",
+    "placements",
+    0.88
+   ],
+   [
+    "ex13",
+    "placements",
+    0.868
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 22.5,
+  "output_tokens": 188,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "run_sql": 1
+  }
+ },
+ {
+  "id": "q04",
+  "set": "existing",
+  "category": "head_to_head",
+  "seed": 2,
+  "arm": "on",
+  "question": "What does Impala vs Balloonboy's history look like?",
+  "expected": "Impala leads BBBalloonBoy 2-1 in 1v1 sets at official events (8-4 in games), DQs and forfeits left out: - Trial of Frigg - North America (Moose Wars), 2024-03-17: Impala won 3-0 - Trial of Skuld - North America, 2024-08-04: Impala won 3-1 - Brawlhalla World Championship Expo 2024 (BCX 2024), 2024-11-15: BBBalloonBoy won 3-2 They never met in 2v2. Both placed at 23 of the same official 1v1 events and 3 of the same 2v2 events.",
+  "outcome": "answered",
+  "answer": "At official events in 1v1, Impala's record against BBBalloonBoy (formerly BalloonBoy) is 2 wins and 1 loss in sets (8 games won, 4 games lost). \n\nTheir meetings in 1v1 sets:\n- **Trial of Frigg - North America (Moose Wars)** (March 17, 2024): Impala won 3–0.\n- **Trial of Skuld - North America** (August 4, 2024): Impala won 3–1.\n- **Brawlhalla World Championship Expo 2024** (November 15, 2024): BBBalloonBoy won 3–2.",
+  "stage1": {
+   "result": "pass",
+   "detail": "Impala: queried with it; Balloonboy: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "head_to_head",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex05",
+    "head_to_head",
+    0.842
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 10.7,
+  "output_tokens": 226,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "head_to_head": 1
+  }
+ },
+ {
+  "id": "q20",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 2,
+  "arm": "on",
+  "question": "what was the score of the 1v1 grand final at dreamhack valencia 2023",
+  "expected": "Zivai (formerly Godly) beat Impala 3-0 in the 1v1 grand final of DreamHack Valencia 2023. There was no bracket reset: Zivai came from the winners' side without losing a set (8-0 at the event), and Impala, who had lost the winners' semi-final to luna, came through the losers' side.",
+  "outcome": "answered",
+  "answer": "At DreamHack Valencia 2023, in the 1v1 grand final, Zivai defeated Impala 3–0.",
+  "stage1": {
+   "result": "pass",
+   "detail": "dreamhack valencia 2023: IDs in a query"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "event_final",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex29",
+    "event_final",
+    0.884
+   ],
+   [
+    "ex01",
+    "event_winner",
+    0.881
+   ],
+   [
+    "ex35",
+    "upsets",
+    0.829
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 6.5,
+  "output_tokens": 146,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_event": 1,
+   "run_sql": 1
+  }
+ },
+ {
+  "id": "q23",
+  "set": "existing",
+  "category": "head_to_head",
+  "seed": 2,
+  "arm": "on",
+  "question": "kingdom | godly vs impala head to head",
+  "expected": "Zivai (formerly Kingdom | Godly) and Impala are even at 3-3 in 1v1 sets at official events, 12-9 in games to Zivai: - Brawlhalla World Championship Expo 2022 (2022-11-04): Impala won 3-0 and 3-1 - DreamHack San Diego 2023 (2023-04-07): Impala won 3-2 - DreamHack Valencia 2023 (2023-07-07): Zivai won 3-0 - Brawlhalla World Championship Expo 2023 (2023-11-03): Zivai won 3-0 - Brawlhalla World Championship Expo 2024 (2024-11-15): Zivai won 3-0 They never met in 2v2.",
+  "outcome": "answered",
+  "answer": "At official events in 1v1, Zivai (formerly Godly) and Impala are tied with 3 wins and 3 losses each across 6 sets (winning 12 games to Impala's 9). They have not met in 2v2 on opposing teams.\n\nHere are their 1v1 sets, from oldest to newest:\n- **Brawlhalla World Championship Expo 2022** (2022-11-04): Impala won 3–0\n- **Brawlhalla World Championship Expo 2022** (2022-11-04): Impala won 3–1\n- **DreamHack San Diego 2023** (2023-04-07): Impala won 3–2\n- **DreamHack Valencia 2023** (2023-07-07): Zivai won 3–0\n- **Brawlhalla World Championship Expo 2023** (2023-11-03): Zivai won 3–0\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): Zivai won 3–0",
+  "stage1": {
+   "result": "pass",
+   "detail": "kingdom | godly: queried with it; impala: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "new shape",
+  "group": "existing, new shape",
+  "label": "head_to_head",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 19.2,
+  "output_tokens": 347,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "head_to_head": 1
+  }
+ },
+ {
+  "id": "q27",
+  "set": "existing",
+  "category": "head_to_head",
+  "seed": 2,
+  "arm": "on",
+  "question": "whats bbballoonboy's 1v1 record vs impala",
+  "expected": "BBBalloonBoy is 1-2 against Impala in 1v1 sets at official events (4-8 in games): lost 0-3 at the Trial of Frigg NA (2024-03-17) and 1-3 at the Trial of Skuld NA (2024-08-04), won 3-2 at BCX 2024 (2024-11-15).",
+  "outcome": "answered",
+  "answer": "In 1v1 at official events, BBBalloonBoy has won 1 set and lost 2 against Impala (winning 4 games and losing 8 across 3 sets).\n\nTheir set history:\n- Trial of Frigg - North America: Impala won 3–0\n- Trial of Skuld - North America: Impala won 3–1\n- Brawlhalla World Championship Expo 2024: BBBalloonBoy won 3–2",
+  "stage1": {
+   "result": "pass",
+   "detail": "bbballoonboy: queried with it; impala: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "2 query results"
+  },
+  "shape": "known shape",
+  "group": "existing, known shape",
+  "label": "head_to_head",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex05",
+    "head_to_head",
+    0.885
+   ],
+   [
+    "ex28",
+    "set_record",
+    0.883
+   ],
+   [
+    "ex19",
+    "best_record",
+    0.871
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 21.3,
+  "output_tokens": 177,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "head_to_head": 1
+  }
+ },
+ {
+  "id": "q39",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 2,
+  "arm": "on",
+  "question": "who has more medals, boomie or sandstorm?",
+  "expected": "Boomie, with 80 medals (top-3 placements at official events) to gdsandstorm's 69: - Boomie: 1v1 12 gold, 11 silver, 11 bronze (34); 2v2 32, 8 and 6 (46) - gdsandstorm: 1v1 30, 6 and 6 (42); 2v2 18, 4 and 5 (27) gdsandstorm has more wins (48 to 44), and Boomie more medals.",
+  "outcome": "answered",
+  "answer": "At official events, Boomie has more total medals (80 medals: 44 first places, 19 second places, and 17 third places) compared to gdsandstorm, who has 69 medals (48 first places, 10 second places, and 11 third places). \n\nHowever, gdsandstorm has more first-place finishes (48 wins) than Boomie (44 wins).",
+  "stage1": {
+   "result": "pass",
+   "detail": "boomie: queried with it; sandstorm: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "6 query results"
+  },
+  "shape": "known shape",
+  "group": "existing, known shape",
+  "label": "comparison",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex26",
+    "comparison",
+    0.866
+   ],
+   [
+    "ex12",
+    "medals",
+    0.858
+   ],
+   [
+    "ex18",
+    "ranking",
+    0.847
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 7.9,
+  "output_tokens": 176,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "player_results": 2
+  }
+ },
+ {
+  "id": "q40",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 2,
+  "arm": "on",
+  "question": "who has raydish lost to the most in 1v1",
+  "expected": "gdsandstorm: 10 of Raydish's 1v1 set losses at official events came against gdsandstorm (Raydish is 3-10 against them). Next: luna 8 (1-8), Marckiem00 7 (6-7) and BBBalloonBoy 6 (4-6).",
+  "outcome": "answered",
+  "answer": "At official events in 1v1, Raydish has lost to the most opponents:\n\n1. **gdsandstorm**: 10 losses (3 wins in 13 sets)\n2. **Luna**: 8 losses (1 win in 9 sets)\n3. **Marckiem00**: 7 losses (6 wins in 13 sets)\n4. **BBBalloonBoy**: 6 losses (4 wins in 10 sets)\n5. **Mounir**: 4 losses (0 wins in 4 sets)",
+  "stage1": {
+   "result": "pass",
+   "detail": "raydish: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "1 query results"
+  },
+  "shape": "known shape",
+  "group": "existing, known shape",
+  "label": "opponents",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex32",
+    "most_played_pair",
+    0.883
+   ],
+   [
+    "ex19",
+    "best_record",
+    0.867
+   ],
+   [
+    "ex20",
+    "opponents",
+    0.846
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 12.7,
+  "output_tokens": 226,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 1,
+   "run_sql": 1
+  }
+ },
+ {
+  "id": "q41",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 2,
+  "arm": "on",
+  "question": "Who has won the most 1v1 world championships?",
+  "expected": "gdsandstorm, with 3: 2018 (DreamHack Atlanta 2018), 2019 (DreamHack Atlanta 2019) and 2020, when the World Championship was held separately in five regions (gdsandstorm won North America's). yüz has 2 (BCX 2023 and 2024). Counting only the single worldwide championships, leaving out 2020 and 2021's regional ones, gdsandstorm and yüz tie at 2.",
+  "outcome": "answered",
+  "answer": "By official 1v1 wins at the World Championship (including regional championships in 2020 and 2021), the player with the most wins is **gdsandstorm**, with 3 wins. \n\nIn second place is **yüz** with 2 wins. Tied for third place with 1 win each are Cody Travis, Dummy, Impala, Kylar Alice, LX, Marckiem00, PavelskiBH, SireXDD, Swata, TigerBrawlhalla, ZEEKO, and powerbh.",
+  "stage1": {
+   "result": "n/a",
+   "detail": "names no player or event"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "1 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "ranking",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex17",
+    "ranking",
+    0.894
+   ],
+   [
+    "ex30",
+    "ranking",
+    0.888
+   ],
+   [
+    "ex01",
+    "event_winner",
+    0.883
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 2,
+  "model_seconds": 5.2,
+  "output_tokens": 146,
+  "name_swaps": 0,
+  "tools": {
+   "rank_players": 1
+  }
+ },
+ {
+  "id": "q44",
+  "set": "existing",
+  "category": "multi_step",
+  "seed": 2,
+  "arm": "on",
+  "question": "How many times did Ahmet finish second to Godly in 2026?",
+  "expected": "3 times, all in 1v1 at official events, each won by Zivai (formerly Godly) with Ahmet_ 2nd: the Spring (2026-04-25), Summer (2026-07-18) and Autumn (2026-09-19) Championships - Europe 2026.",
+  "outcome": "answered",
+  "answer": "In 2026 at official events, Ahmet_ finished second to Zivai (formerly Godly) 3 times in 1v1.",
+  "stage1": {
+   "result": "pass",
+   "detail": "Ahmet: queried with it; Godly: queried with it"
+  },
+  "stage2": {
+   "result": "pass",
+   "detail": "1 query results"
+  },
+  "shape": "known shape",
+  "group": "tuned",
+  "label": "placements",
+  "needs_data": true,
+  "ended_empty": false,
+  "examples": [
+   [
+    "ex43",
+    "placements",
+    0.88
+   ],
+   [
+    "ex13",
+    "placements",
+    0.868
+   ]
+  ],
+  "checks": [],
+  "fired": {},
+  "steps": 3,
+  "model_seconds": 13.1,
+  "output_tokens": 186,
+  "name_swaps": 0,
+  "tools": {
+   "resolve_player": 2,
+   "run_sql": 1
+  }
+ }
+]
