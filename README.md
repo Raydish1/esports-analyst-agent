@@ -56,7 +56,7 @@ The agent is a single ReAct loop. These are its parts:
 - **The tools.** `resolve_player` and `resolve_event` turn names into IDs. `run_sql` runs one read-only query with a 30-second limit. Twelve template tools in [`agent/templates.py`](agent/templates.py) hold tested SQL for common questions.
 - **Retrieval.** 42 worked examples pair a question with its SQL or tool call ([`agent/examples/examples.toml`](agent/examples/examples.toml)). The model sees up to 3 that are close to the question. The live site finds them with Gemini's embedding, held in memory. With an Ollama server, nomic-embed-text and Chroma do it.
 - **The checks.** Before the user sees an answer, code checks every name, ID and number in it against the tool results. A draft that fails goes back to the model once, and a claim that still fails is removed.
-- **The web app.** [`app/`](app/) is a FastAPI server and a JavaScript page. The MCP server is [`app/server/mcp_server.py`](app/server/mcp_server.py).
+- **The web app.** [`app/`](app/) is a FastAPI server and a JavaScript page. The MCP server is [`app/server/mcp_server.py`](app/server/mcp_server.py), and the Discord bot is [`app/server/discord_bot.py`](app/server/discord_bot.py).
 
 [`docs/agent-walkthrough.md`](docs/agent-walkthrough.md) follows one question through the code, and [`docs/agent-mechanisms.md`](docs/agent-mechanisms.md) explains each check.
 
@@ -75,7 +75,7 @@ The experiment log has one entry for each experiment, newest first. Each entry g
 | Folder | Contents |
 |---|---|
 | [`agent/`](agent/) | The agent: the loop, tools, templates, checks, retrieval, and the three-agent experiment (`pipeline.py`) |
-| [`app/`](app/) | The web app, the MCP server, and the broadcast cards |
+| [`app/`](app/) | The web app, the MCP server, the Discord bot, and the broadcast cards |
 | [`eval/`](eval/) | The question sets, the evaluation harness, and every run's scores and verdicts |
 | [`ingest/`](ingest/) | The API clients, the crawl, and the database builder |
 | [`curation/`](curation/) | Hand-made data: nicknames, account merges, event names and overrides |

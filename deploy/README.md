@@ -50,6 +50,35 @@ agent did. It needs a password, and is off until one is set:
 - It leaves out questions that never ran (the site was busy, or the day's free answers were used) and calls to the MCP
   server, which aren't saved. Questions from before 2026-12-22 show when their conversation last changed.
 
+## The Discord bot (`/cortex`)
+
+Any Discord server can add the bot, and its members ask with `/cortex`. Discord posts each command to
+`https://brawlhalla-cortex.fly.dev/discord/interactions` (`app/server/discord_bot.py`), which puts the question in the
+page's own queue. So it uses the same models and gives the same "busy" and "come back tomorrow" messages. There's no
+second process and no gateway connection, so the bot can't read messages and needs no intents. It's off until
+`DISCORD_PUBLIC_KEY` is set.
+
+To set it up, with an app from https://discord.com/developers/applications:
+
+1. Set the public key (General Information page): `fly secrets set DISCORD_PUBLIC_KEY=... --stage -a brawlhalla-cortex`.
+2. `fly deploy`. Discord checks the endpoint when you save its address, so it has to be live first.
+3. On the General Information page, set **Interactions Endpoint URL** to
+   `https://brawlhalla-cortex.fly.dev/discord/interactions` and save.
+4. On the Bot page, turn on **Public Bot**, so that other people can add it. Leave every privileged intent off.
+5. Put `DISCORD_APPLICATION_ID` and `DISCORD_BOT_TOKEN` in your own `.env`, then run
+   `py -3.14 app/dev/discord_admin.py register`. It registers `/cortex` and prints the install link. Run it again only
+   when the command's name or descriptions change. The bot token never goes to Fly.
+
+- Limits a day: 20 questions a user and 100 a server (`DISCORD_USER_DAILY`, `DISCORD_SERVER_DAILY`), starting over at
+  midnight Pacific with Google's quota. The counts are on the volume (`/data/discord/limits.json`). A question that no
+  model had room for doesn't count.
+- Usage by server: `fly ssh console -a brawlhalla-cortex -C "python /app/app/dev/discord_admin.py usage"`. It sums up
+  `/data/discord/requests.jsonl`, which has each command's time, server ID, outcome and seconds, and no user. To see
+  which server an ID is, turn on Discord's Developer Mode, right-click the server and pick Copy Server ID.
+- The questions themselves are on the questions page (`/dev`), among the page's.
+- Each `/cortex` starts a new conversation, so there are no follow-ups.
+- A restart loses the questions being answered: their replies stay at "thinking" until Discord gives up on them.
+
 ## Gemini (the live page's models)
 
 - The key: `fly secrets set GEMINI_API_KEY=...` (from https://aistudio.google.com; the free tier). Setting it restarts the
