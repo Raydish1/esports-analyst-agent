@@ -65,8 +65,8 @@ from number_check import (Claim, Evidence, Window, claims as number_claims, left
                           without)
 from templates import PLAYER_ARGUMENTS, TEMPLATES  # noqa: E402
 from tools import (CONFIDENT, SNAPSHOT, SQL_SECONDS, TOKEN_BUDGET, EventResolver, Resolver, connect,  # noqa: E402
-                   has_records, has_rounds, mixed_conditions, name_filters, player_ids, region_guesses,
-                   run_sql, tables)
+                   SETS_COUNTED, counts_sets_by_placement, has_records, has_rounds, mixed_conditions, name_filters,
+                   player_ids, region_guesses, run_sql, tables)
 
 MODEL = "qwen3:30b"  # the web app reads it too (app/server/runner.py on claude/web-app)
 OPTIONS = {"num_ctx": 32768, "num_predict": 8192}  # plus the seed. The comparison's 16,384-token context is too small
@@ -203,7 +203,8 @@ Views
   is no prize money per tournament.
 - v_sets_1v1(match_id, event_id, competition_key, tournament_name, event_name, start_date, start_time, winner_id,
   winner_name, winner_placement, loser_id, loser_name, loser_placement, winner_games, loser_games, is_scored): one row
-  per 1v1 set, with both players' names, the score, and each player's placement at that event. {final_rule}
+  per 1v1 set, with both players' names, the score, and each player's placement at that event. Two players can have
+  several sets at one event, so its rows never count tournaments. {final_rule}
   sets, won and lost, query each side: winner_id = X OR loser_id = X reads every set and takes seconds.
 - v_event_series(series, year, event_id, tournament_name, event_name, start_date, mode, regional): the events of a
   yearly series: 'worlds', the World Championship, which players also call BCX. Always filter series. regional is 1
@@ -236,6 +237,8 @@ Counting rules (the views already apply the first four)
 - The best record against someone is the highest win rate (wins / matches) among players with at least 5 matches
   against them.
 - A first top 8 is the earliest result (by start_time) with placement <= 8.
+- How often one player finished behind another (second to them, or below them) counts tournaments, not sets: join
+  v_results to itself on event_id, one side for each player, and filter on each side's placement.
 - "What legend does X main" asks which character a player usually picks. The data doesn't record legends.
 - Every event in the data is official, whatever its name says. A name containing "Community", "Open" or similar
   doesn't make it a community event. Community tournaments aren't in the data.
@@ -701,7 +704,10 @@ class Tools:
                                      " 'na') and misses names written another way. v_event_regions has every event's"
                                      " region: join it on event_id and filter on region, as in region IN ('na', 'eu'), or"
                                      " pass region to a template that takes it."}
-                return self.pointed(run_sql(value, self.path))
+                result = self.pointed(run_sql(value, self.path))
+                if result.get("complete") and counts_sets_by_placement(value):
+                    result["note"] = SETS_COUNTED
+                return result
             return {"error": "run_sql takes one argument, query: one SQLite SELECT statement"}
         if name in TEMPLATES and name in self.names:
             return TEMPLATES[name].call(self, arguments)

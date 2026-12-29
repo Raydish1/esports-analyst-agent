@@ -647,3 +647,16 @@ SELECT COUNT(*) AS events_dqd_from,
        SUM(competition_key IN (SELECT competition_key FROM v_no_shows WHERE player_id = 149297)) AS no_shows
 FROM played WHERE n = 1 AND dqd
 '''
+
+[[example]]
+id = "ex43"
+shape = "placements"
+question = "How many times has M for Mini finished second to Addymestic?"
+note = "Finishing second to someone is a placement at a tournament, not a lost set: join v_results to itself on event_id, the runner-up's side at placement = 2 and the winner's at placement = 1. Never count v_sets_1v1 for it: two finalists often meet twice at one event."
+sql = '''
+SELECT a.mode, COUNT(*) AS times_second
+FROM v_results a JOIN v_results b ON b.event_id = a.event_id
+WHERE a.player_id = 115567 AND a.placement = 2
+  AND b.player_id = 115695 AND b.placement = 1
+GROUP BY a.mode
+'''
