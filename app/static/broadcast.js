@@ -801,3 +801,9 @@ export function fitBracket(frame) {
   const title = frame.querySelector(".bc-btitle");
   if (title && title.scrollWidth > BRACKET.title) title.style.fontSize = `${(34 * BRACKET.title) / title.scrollWidth}px`;
 }
+
+// A leaderboard's title made smaller when it names too many filters for its line, which would cut it off.
+export function fitBoard(frame) {
+  const title = frame.querySelector(".bc-board-title");
+  if (title && title.scrollWidth > title.clientWidth) title.style.fontSize = `${(76 * title.clientWidth) / title.scrollWidth}px`;
+}

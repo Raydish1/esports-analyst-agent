@@ -207,6 +207,21 @@ class ChoosingTest(unittest.TestCase):
         (card,) = Stub().build(turn(call("rank_players", {"placement": 33, "region": "na", "year": 2025}, out)))
         self.assertEqual(card["title"], "MOST OFFICIAL NA 33RD PLACES IN 2025")  # live, an NA list's card didn't say NA
 
+    def test_a_narrowed_ranking_says_so_in_its_title(self):  # live, the most wins at Worlds were "MOST OFFICIAL WINS"
+        def card(name="rank_players", columns=("rank", "player", "player_id", "wins"), row=(1, "Alpha", 1, 6), event=None, scope="", **args):
+            out = {"tables": [{"columns": list(columns), "rows": [list(row)]}], "scope": scope,
+                   **({"event": {"name": event, "status": "confident"}} if event else {})}
+            return Stub().build(turn(call(name, args, out)))[0]
+        worlds = card(event="worlds", by="wins", scope="official events, 1v1 and 2v2, at the 36 events the name means")
+        self.assertEqual(worlds["title"], "MOST OFFICIAL WINS AT WORLDS")
+        self.assertEqual(worlds["scope"], "official events, 1v1 and 2v2, at the 36 events matching “worlds”")
+        self.assertEqual(card(event="bcx 2v2", mode="2v2")["title"], "MOST OFFICIAL 2v2 WINS AT BCX")  # the mode once
+        self.assertEqual(card(since="2025-10", never_won="worlds")["title"], "MOST OFFICIAL WINS SINCE 2025-10, NEVER WON WORLDS")
+        self.assertEqual(card(year="all")["title"], "MOST OFFICIAL WINS")  # filters nothing
+        duos = card("rank_pairs", ("rank", "player", "partner", "player_id", "partner_id", "wins"), (1, "A", "B", 1, 2, 5),
+                    of="teammates", by="wins", region="eu", year=2025)
+        self.assertEqual(duos["title"], "DUOS WITH THE MOST EU WINS TOGETHER IN 2025")
+
     def test_a_ranking_of_spans_gets_a_leaderboard_in_years(self):
         out = {"tables": [{"columns": ["rank", "player", "player_id", "span_years", "first", "latest", "medals", "longest_gap_years"],
                            "rows": [[1, "Alpha", 1, 7.1, "2017-02-04", "2024-03-10", 48, 1.9]]}]}

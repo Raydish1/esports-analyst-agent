@@ -337,8 +337,7 @@ class Cards:
                 c = dict(zip(t["columns"], r))
                 rows.append(row(c["rank"], [c["player_id"]], [c["player"]], c[by]))
             place = regions_said(args.get("region"))  # as the model wrote it: "na"
-            when = f" IN {args['year']}" if args.get("year") else ""
-            title = f"MOST OFFICIAL {place}{(mode + ' ') if mode else ''}{what}{when}"
+            title = f"MOST OFFICIAL {place}{(mode + ' ') if mode else ''}{what}{narrowed_said(args, out)}"
         elif name == "rank_records":
             t = table_with(out, "rank", "player", "player_id", "tournaments")
             by = next((c for c in (t or {}).get("columns", []) if c.startswith("went ") or c == "finished last"), None)
@@ -349,7 +348,7 @@ class Cards:
                 rows.append(row(c["rank"], [c["player_id"]], [c["player"]], c[by], f"{c['tournaments']} TOURNAMENTS"))
             place = regions_said(args.get("region"))
             title = (f"MOST {place}{(mode + ' ') if mode else ''}{'LAST-PLACE' if by == 'finished last' else by.removeprefix('went ')} FINISHES"
-                     + (f" IN {args['year']}" if args.get("year") else ""))
+                     + narrowed_said(args, out))
             unit = "TIMES"
         elif name == "longest_spans":
             t = table_with(out, "rank", "player", "player_id", "span_years", "first", "latest")
@@ -362,7 +361,7 @@ class Cards:
                 rows.append(row(c["rank"], [c["player_id"]], [c["player"]], c["span_years"],
                                 f"{c[by]} {what}, {c['first'][:4]} TO {c['latest'][:4]}"))
             place = regions_said(args.get("region"))
-            title = f"LONGEST SPAN OF {place}{(mode + ' ') if mode else ''}{what}"
+            title = f"LONGEST SPAN OF {place}{(mode + ' ') if mode else ''}{what}{narrowed_said(args, out)}"
             unit = "YEARS"
         elif name == "power_rankings":
             t = table_with(out, "rank", "player", "points", "region")
@@ -402,13 +401,13 @@ class Cards:
                 c = dict(zip(t["columns"], r))
                 rows.append(row(c["rank"], [c["player_id"], c["partner_id"]], [c["player"], c["partner"]], c[by],
                                 f"{c.get('events', 0)} EVENTS TOGETHER" if by != "events" else None))
-            title = f"DUOS WITH THE MOST {unit} TOGETHER"
+            title = f"DUOS WITH THE MOST {regions_said(args.get('region'))}{unit} TOGETHER{narrowed_said(args, out)}"
         else:
             return None
         if not rows:
             return None
         return {"kind": "leaderboard", "title": title, "event": event, "top": args.get("top"), "unit": unit,
-                "rows": rows[:BOARD], "total": len(rows), "scope": out.get("scope") or "official events"}
+                "rows": rows[:BOARD], "total": len(rows), "scope": events_named(out) or "official events"}
 
     def event_sets(self, event):
         rows = self.query(EVENT_SETS, (event["event_id"],))
@@ -663,6 +662,27 @@ class Cards:
 def regions_said(value):
     """A call's region argument as a card's title has it: "NA, SA, EU " for 'na,sa,eu', "" for none."""
     return ", ".join(p.strip() for p in str(value).split(",")).upper() + " " if value else ""
+
+
+def narrowed_said(args, out):
+    """What else narrowed a list, for its card's title: " AT WORLDS", " IN 2025", " SINCE 2025-10". Asked who the GOAT
+    is, the card of most wins at Worlds was titled MOST OFFICIAL WINS (2026-12-29). The event comes from the result: a
+    call's event="all" narrows nothing."""
+    year = str(args.get("year") or "")
+    event = re.sub(r"\s+(1v1|2v2)s?$", "", str((out.get("event") or {}).get("name") or "").strip(), flags=re.I)
+    won = args.get("never_won")
+    return "".join([f" AT {event.upper()}" if event else "", f" IN {year}" if year.isdigit() else "",
+                    f" SINCE {args['since']}" if args.get("since") else "",
+                    f" UNTIL {args['until']}" if args.get("until") else "",
+                    f", NEVER WON {'AN EVENT' if str(won).casefold() == 'any' else str(won).upper()}" if won else ""])
+
+
+def events_named(out):
+    """A list's scope with its events named: "at the 36 events the name means" says nothing on a card, which has no
+    name to go by."""
+    name = (out.get("event") or {}).get("name")
+    return re.sub(r"at the (?:(\d+) )?events? the name means",
+                  lambda m: f"at the {m[1]} events matching “{name}”" if m[1] else f"at “{name}”", out.get("scope") or "") if name else out.get("scope")
 
 
 def event_about(row):
