@@ -653,6 +653,21 @@ def name_filters(sql):
     return found
 
 
+PLACED = re.compile(r"\b(?:winner|loser)_placement\s*(?:=|<=?|>=?|between\b|in\s*\()\s*\d", re.I)
+ROW_COUNT = re.compile(r"\bcount\s*\((?!\s*distinct\b)", re.I)
+SETS_COUNTED = ("This counts sets, not tournaments: two players can meet more than once at an event. For how often one"
+                " finished behind the other, count events instead: join v_results to itself on event_id, one side for"
+                " each player, and filter on each side's placement.")
+
+
+def counts_sets_by_placement(sql):
+    """Whether a query counts the rows of v_sets_1v1 it picked by a player's placement at the event. Asked how often
+    Ahmet finished second to Godly, both Flash-Lite models counted these: 5 sets, over 3 events (docs/experiments.md,
+    2026-12-29). A finalist often meets the winner twice, in the winners' bracket and in the grand final."""
+    bare = re.sub(r"--[^\n]*|/\*.*?\*/", " ", re.sub(r"'(?:[^']|'')*'", "''", sql), flags=re.S)
+    return "v_sets_1v1" in sources(bare) and bool(PLACED.search(bare) and ROW_COUNT.search(bare))
+
+
 def tables(observation):
     """Every table an observation holds, as (columns, rows): a query's own result, or each table of a template's
     (agent/templates.py). A table too large to show has no rows."""

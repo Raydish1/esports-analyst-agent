@@ -465,6 +465,33 @@ class MixedConditionsTest(unittest.TestCase):
                          ["WHERE"])
 
 
+class SetsCountedTest(unittest.TestCase):
+    def test_a_count_of_sets_picked_by_placement_is_found(self):
+        for sql in ("SELECT count(*) FROM v_sets_1v1 WHERE winner_id = 1 AND loser_id = 2 AND loser_placement = 2;",
+                    "-- lost to them in the final\nSELECT COUNT(match_id) FROM v_sets_1v1 s WHERE s.loser_placement IN (2, 3)",
+                    "SELECT COUNT(*) FROM v_sets_1v1 WHERE winner_placement <= 3"):
+            self.assertTrue(tools.counts_sets_by_placement(sql), sql)
+
+    def test_a_count_of_events_a_plain_count_of_sets_and_a_count_of_results_arent(self):
+        for sql in ("SELECT COUNT(DISTINCT event_id) FROM v_sets_1v1 WHERE loser_placement = 2",
+                    "SELECT COUNT(*) FROM v_sets_1v1 WHERE winner_id = 1 AND loser_id = 2",
+                    "SELECT winner_games, loser_games FROM v_sets_1v1 WHERE winner_placement = 1 AND loser_placement = 2",
+                    "SELECT COUNT(*) FROM v_sets_1v1 WHERE winner_placement > loser_placement",
+                    "SELECT COUNT(*) FROM v_results a JOIN v_results b ON b.event_id = a.event_id WHERE a.placement = 2",
+                    "SELECT COUNT(*) FROM v_results WHERE placement = 2 -- not v_sets_1v1, loser_placement = 2"):
+            self.assertFalse(tools.counts_sets_by_placement(sql), sql)
+
+    def test_the_result_says_that_it_counts_sets(self):
+        found = {"complete": True, "columns": ["n"], "rows": [[5]], "row_count": 1}
+        agent_tools = react.Tools.__new__(react.Tools)
+        agent_tools.path, agent_tools.events, agent_tools.templates, agent_tools.names = None, None, True, set()
+        with patch.object(react, "run_sql", lambda *_: dict(found)), patch.object(react, "region_guesses", lambda *_: []):
+            counted = agent_tools.call("run_sql", {"query": "SELECT COUNT(*) FROM v_sets_1v1 WHERE loser_placement = 2"})
+            plain = agent_tools.call("run_sql", {"query": "SELECT COUNT(*) FROM v_sets_1v1 WHERE loser_id = 2"})
+        self.assertEqual((counted["rows"], counted["note"]), ([[5]], tools.SETS_COUNTED))
+        self.assertNotIn("note", plain)
+
+
 class NameFilterTest(unittest.TestCase):
     def test_a_player_looked_up_by_name_in_sql_is_found_in_any_form(self):
         for sql in ("SELECT * FROM v_entries WHERE player_id = (SELECT player_id FROM players WHERE name = 'Boomie')",
