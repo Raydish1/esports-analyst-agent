@@ -1,4 +1,4 @@
-import { BACKGROUNDS, bracketFrame, fitBracket, fontsReady, headToHeadFrame, leaderboardFrame, lifetimeFrame, recordIn,
+import { BACKGROUNDS, bracketFrame, fitBoard, fitBracket, fontsReady, headToHeadFrame, leaderboardFrame, lifetimeFrame, recordIn,
   scaled, setsFrame, teamsFrame } from "./broadcast.js";
 
 // Stat cards (app/server/figures.py), drawn as broadcast frames (broadcast.js): lifetime figures, a head-to-head or
@@ -179,7 +179,7 @@ function bracket(card) {
   const scope = el("div");
   const details = el("div");
   let frame = null;
-  const fit = () => frame && fitBracket(frame);  // once it's on the page with its fonts, and again on each layout
+  const fit = () => frame && (fitBracket(frame), fitBoard(frame));  // once it's on the page with its fonts, and again on each layout
   new ResizeObserver(fit).observe(holder);
   const draw = (mode) => {
     const shown = card.brackets.find((x) => x.mode === mode) || card.brackets[0];

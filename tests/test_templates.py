@@ -464,6 +464,50 @@ class LosersRunsTest(Fixture):
         self.assertIn("another record of A", " ".join(mine["notes"]))
         self.assertIn("ended is one of", self.call("losers_runs", ended="draws")["error"])
 
+    def place(self, rows):
+        db = sqlite3.connect(self.path)
+        db.executemany("INSERT INTO placements (event_id, player_id, placement, source, fetched_at)"
+                       " VALUES (?, ?, ?, 'startgg', 't')", rows)
+        db.commit()
+        db.close()
+
+    def test_a_players_last_set_at_each_event_not_the_highest_round_number(self):  # live, 2026-12-29
+        self.place([("bx", A, 1), ("bx", E, 2), ("bx", D, 5), ("bx3", F, 1), ("bx3", D, 3)])
+        try:
+            for event, player, expected in (
+                    ("bracket open", A, ("Grand Final Reset", "E", "won", 3, 2)),
+                    ("bracket open", E, ("Grand Final Reset", "A", "lost", 2, 3)),
+                    ("bracket open", D, ("Losers Round 2", "E", "lost", 1, 2)),
+                    ("bracket cup", F, ("Finals (the reset)", "C", "won", 3, 0)),  # both sets are called Finals there
+                    ("bracket cup", D, ("Losers Final", "F", "lost", 1, 3))):
+                rows = self.call("last_sets", player_id=player, event=event)["tables"][0]["rows"]
+                self.assertEqual([(r[4], r[5], r[7], r[8], r[9]) for r in rows], [expected], (event, player))
+            self.assertEqual(self.call("last_sets", player_id=E, event="bracket open", top=1)["tables"], [])
+            # a no-show isn't missing data: "no sets stored" was said of DreamHack Valencia 2023, where Boomie DQ'd
+            add_brackets(self.path, [], [("bx3-dq", "bx3", [C], [B], 0, -1, None, "r1", "winners", 0, "Winners Round 1")])
+            self.place([("bx3", B, 9), ("bx3", A, 9)])
+            for player, said in ((B, "B was a no-show at Bracket Cup (1v1)"), (A, "The data has no sets of A's at Bracket Cup (1v1)")):
+                out = self.call("last_sets", player_id=player, event="bracket cup")
+                self.assertEqual(out["tables"], [])
+                self.assertIn(said, " ".join(out["notes"]))
+        finally:
+            db = sqlite3.connect(self.path)
+            db.execute("DELETE FROM placements WHERE event_id IN ('bx', 'bx3')")
+            db.execute("DELETE FROM match_players WHERE match_id = 'bx3-dq'")
+            db.execute("DELETE FROM matches WHERE match_id = 'bx3-dq'")
+            db.commit()
+            db.close()
+
+    def test_a_query_that_takes_the_highest_round_as_the_last_set_is_refused(self):
+        def ran(sql):
+            return self.tools.call("run_sql", {"query": sql})
+        for sql in ("SELECT MAX(b.round_number) FROM v_bracket_sets b WHERE player_id = 1",
+                    "SELECT match_id FROM v_bracket_sets WHERE player_id = 1 ORDER BY start_date, round_number DESC LIMIT 1"):
+            self.assertIn("call last_sets", ran(sql)["error"])
+        for sql in ("SELECT bracket_group, MAX(round_number) FROM v_bracket_sets WHERE player_id = 1 GROUP BY 1",
+                    "SELECT round_number FROM v_bracket_sets WHERE event_id = 'bx' ORDER BY round_number"):
+            self.assertNotIn("error", ran(sql))
+
     def test_the_view_numbers_a_grand_final_and_its_reset_and_marks_the_last_bracket(self):
         db = sqlite3.connect(self.path)
         rows = dict(db.execute("SELECT match_id || '/' || player_id, grand_final || ',' || in_last_bracket"
@@ -817,6 +861,7 @@ class NoRoundsTest(unittest.TestCase):
             self.assertNotIn("v_bracket_sets", temp)  # created, unreadable, dropped
             old = react.Tools(path)
             self.assertNotIn("losers_runs", old.names)
+            self.assertNotIn("last_sets", old.names)
             self.assertIn("no tool named 'losers_runs'", old.call("losers_runs", {})["error"])
             system = react.prompt(path, react.MAX_STEPS)
             self.assertIn("No round names are\n  stored", system)

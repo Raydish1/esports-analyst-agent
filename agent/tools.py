@@ -668,6 +668,20 @@ def counts_sets_by_placement(sql):
     return "v_sets_1v1" in sources(bare) and bool(PLACED.search(bare) and ROW_COUNT.search(bare))
 
 
+ROUND_ORDER = re.compile(r"\bmax\s*\(\s*(?:\w+\.)?round_number\b|\border\s+by\b[^()]*?\bround_number\s+desc\b", re.I)
+ROUNDS_RESTART = ("round_number starts again in every bracket (bracket_group) and on every side of it, so the highest one is"
+                  " often a set from the pools. For the last set a player played at each event, with the opponent, call"
+                  " last_sets (top=1 for the events they won). In SQL, an event's grand final is bracket_side = 'grand'"
+                  " AND in_last_bracket = 1, and grand_final numbers its sets.")
+
+
+def orders_by_round(sql):
+    """Whether a query looks for a last set by the highest round_number without telling brackets apart. Live, that gave
+    pool opponents as the ones beaten in Raydish's grand finals (2026-12-29)."""
+    bare = re.sub(r"--[^\n]*|/\*.*?\*/", " ", re.sub(r"'(?:[^']|'')*'", "''", sql), flags=re.S)
+    return bool(ROUND_ORDER.search(bare)) and not re.search(r"\b(?:bracket_group|in_last_bracket)\b", bare, re.I)
+
+
 def tables(observation):
     """Every table an observation holds, as (columns, rows): a query's own result, or each table of a template's
     (agent/templates.py). A table too large to show has no rows."""
