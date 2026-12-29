@@ -9,8 +9,12 @@ Discord wants a reply within 3 seconds and allows edits to it for 15 minutes. So
 card that fails never costs the answer. A question refused at once, such as one over a limit, gets a reply only its
 asker sees.
 
-Each /cortex is a conversation of its own: there are no follow-ups. Questions a day are limited per user and per server
-(DailyLimits), on the model pool's Pacific day. Every command is a line of LOG with its server, never its user.
+Each /cortex is a conversation of its own, without follow-ups but for one: when the answer asks which player a name
+meant, its candidates are buttons (a dropdown for each name when it asks about several). The asker's pick goes to the
+same conversation, as the page's would, and the answer replaces the message. It isn't counted as another question.
+
+Questions a day are limited per user and per server (DailyLimits), on the model pool's Pacific day. Every command and
+pick is a line of LOG with its server, never its user.
 app/dev/discord_admin.py registers the command and sums up the log.
 """
 
@@ -22,7 +26,7 @@ import re
 import threading
 import time
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 import httpx
@@ -42,8 +46,11 @@ USER_DAILY, SERVER_DAILY = 20, 100  # the free models answer about 330 questions
 API = "https://discord.com/api/v10"
 # Discord refuses requests without a user agent of this form
 HEADERS = {"User-Agent": "DiscordBot (https://www.python-httpx.org, 1.0)"}
-PING, COMMAND = 1, 2  # interaction types
-PONG, MESSAGE, DEFERRED = 1, 4, 5  # reply types
+PING, COMMAND, COMPONENT = 1, 2, 3  # interaction types; a component is a button or a dropdown
+PONG, MESSAGE, DEFERRED, DEFERRED_UPDATE = 1, 4, 5, 6  # reply types; the last leaves the message as it is for now
+ROW, BUTTON, DROPDOWN = 1, 2, 3  # component types
+GRAY = 2  # a button's style
+MOST_ROWS = MOST_BUTTONS = 5  # rows in a message, and buttons in a row
 EPHEMERAL = 64  # only the asker sees it
 LONGEST_QUESTION = 500  # as the page's (main.Question)
 LONGEST = 1900  # characters in a message: Discord's most is 2,000
@@ -51,7 +58,11 @@ QUOTED = 300  # characters of the question shown above its answer
 MOST_CARDS = 10  # attachments a message can have
 EXPIRES = 14 * 60  # seconds: Discord takes edits for 15 minutes
 CUT = "\n… (cut to fit Discord: <https://brawlhalla-cortex.fly.dev> has room for the whole answer)"
-PICK = "To pick one, run /cortex again with that player's exact name."
+PICK = f"Pick below, within {workers.IDLE_SECONDS // 60} minutes."  # as long as the worker keeps the conversation
+RETYPE = "To pick one, run /cortex again with that player's exact name."  # when there are no buttons for it
+NOT_YOURS = "Only the person who asked can pick. Ask your own question with /cortex."
+GONE = "This choice was already made, or it has expired. Run /cortex again."
+LOOKING = "Looking it up…"
 LATE = "This took too long to answer. Try again in a few minutes."
 RESET = "Questions start again at midnight Pacific time (3 a.m. Eastern)."
 
@@ -152,12 +163,39 @@ def clip(text, room):
     return (kept[:at] if at > 0 else kept).rstrip() + CUT
 
 
-def message(question, event):
+def escaped(text):
+    """Someone's text, so nobody can have the bot post a link or a heading of theirs."""
+    return re.sub(r"([\\*_~`|<>\[\]()#:/])", r"\\\1", text)
+
+
+def heading(question, picked=()):
+    """The question an answer is under, and the players picked for it, [(the name asked about, the player)]."""
+    short = question if len(question) <= QUOTED else question[:QUOTED - 1] + "…"
+    return ["> " + escaped(short)] + [f"> {escaped(name)}: **{escaped(player)}**" for name, player in picked]
+
+
+def pickable(groups):
+    """Whether the names an answer asks about (events.suggestions) fit a message as buttons or dropdowns."""
+    return 0 < len(groups) <= MOST_ROWS and all(g.get("options") for g in groups)
+
+
+def components(session, groups):
+    """The candidates to pick from: a button each, numbered as the answer lists them, or with several names a dropdown
+    for each. A component's ID says which conversation and name it's for, and a button's which candidate."""
+    if len(groups) == 1:
+        return [{"type": ROW, "components": [
+            {"type": BUTTON, "style": GRAY, "label": f"{i + 1}. {o['label']}"[:80], "custom_id": f"pick:{session}:0:{i}"}
+            for i, o in enumerate(groups[0]["options"][:MOST_BUTTONS])]}]
+    return [{"type": ROW, "components": [
+        {"type": DROPDOWN, "custom_id": f"pick:{session}:{n}", "placeholder": f"Which {g['name']}?"[:150], "options": [
+            {"label": o["label"][:100], "value": str(i), **({"description": o["detail"][:100]} if o["detail"] else {})}
+            for i, o in enumerate(g["options"][:25])]}]} for n, g in enumerate(groups)]
+
+
+def message(question, event, picked=()):
     """The message for a question's last event, an answer or an error, under the question: its notes on what the checks
     couldn't confirm come before the answer, so a long answer never cuts them off."""
-    short = question if len(question) <= QUOTED else question[:QUOTED - 1] + "…"
-    # escaped, so nobody can have the bot post a link or a heading of theirs
-    top = ["> " + re.sub(r"([\\*_~`|<>\[\]()#:/])", r"\\\1", short)]
+    top, tail = heading(question, picked), ""
     if event["type"] == "error":
         body = event["message"]
     elif event["problem"]:
@@ -166,9 +204,9 @@ def message(question, event):
         top += ["*" + discord_markdown(note) + "*" for note in event["notes"]]
         body = discord_markdown(event["text"] or "")
         if event["suggestions"]:
-            body += "\n" + PICK
+            tail = "\n" + (PICK if pickable(event["suggestions"]) else RETYPE)
     above = clip("\n".join(top), LONGEST // 2) + "\n"
-    return above + clip(body, LONGEST - len(above))
+    return above + clip(body, LONGEST - len(above) - len(tail)) + tail
 
 
 def outcome(event):
@@ -180,6 +218,17 @@ def outcome(event):
 
 
 @dataclass
+class Choice:
+    """An answer that asked which player a name meant, waiting for its asker to pick."""
+    session: str  # the conversation's ID in the worker
+    question: str
+    user: str
+    groups: list  # events.suggestions: each name's candidates
+    picked: tuple = ()  # what was picked before, [(name, player)]: an answer to a pick can ask about another name
+    chosen: dict = field(default_factory=dict)  # {name: index}, until every name has one
+
+
+@dataclass
 class Asked:
     """A question to answer, and where its answer goes."""
     question: str
@@ -188,6 +237,8 @@ class Asked:
     application: str
     token: str  # lets anyone edit the reply for 15 minutes: never printed or logged
     at: float
+    choice: Choice = None  # the choice this pick completes: its conversation goes on, and it isn't counted
+    picked: tuple = ()
 
 
 class Bot:
@@ -200,14 +251,17 @@ class Bot:
         self.limits = limits or DailyLimits()
         self.poll, self.pause, self.expires = poll, pause, expires
         self.logging = threading.Lock()
+        self.choices, self.choosing = {}, threading.Lock()  # {conversation ID: Choice}; a restart loses both
 
     # Taking a question, within Discord's 3 seconds
 
     def take(self, interaction):
-        """The reply to a command, and the question to finish (Asked) when it was taken."""
+        """The reply to a command or a pick, and the question to finish (Asked) when it was taken."""
         def refuse(text):
             return {"type": MESSAGE, "data": {"content": text, "flags": EPHEMERAL}}, None
 
+        if interaction.get("type") == COMPONENT:
+            return self.pick(interaction, refuse)
         data, server = interaction.get("data") or {}, interaction.get("guild_id")
         if interaction.get("type") != COMMAND or data.get("name") != "cortex":
             return refuse("Cortex only knows /cortex.")
@@ -228,26 +282,70 @@ class Bot:
         return {"type": DEFERRED}, Asked(question, user, server, interaction["application_id"], interaction["token"],
                                          time.monotonic())
 
+    def pick(self, interaction, refuse):
+        """take for a button or a dropdown (components). With several names, the last one picked asks."""
+        data, user = interaction["data"], interaction["member"]["user"]["id"]
+        _, session, name, *button = data["custom_id"].split(":")
+        with self.choosing:
+            choice = self.choices.get(session)
+            if choice is None or session not in self.worker.sessions:
+                return refuse(GONE)
+            if user != choice.user:
+                return refuse(NOT_YOURS)
+            choice.chosen[choice.groups[int(name)]["name"]] = int(button[0] if button else data["values"][0])
+            if len(choice.chosen) == len(choice.groups):
+                del self.choices[session]  # so a second click asks nothing
+            else:
+                return {"type": DEFERRED_UPDATE}, None
+        picked = tuple((g["name"], g["options"][choice.chosen[g["name"]]]["label"]) for g in choice.groups)
+        return {"type": DEFERRED_UPDATE}, Asked(choice.question, user, interaction["guild_id"],
+                                                interaction["application_id"], interaction["token"], time.monotonic(),
+                                                choice, choice.picked + picked)
+
+    def offer(self, choice):
+        """Keeps a choice for its asker's pick, and forgets those whose conversation the worker has closed."""
+        with self.choosing:
+            self.choices = {s: c for s, c in self.choices.items() if s in self.worker.sessions}
+            self.choices[choice.session] = choice
+        return components(choice.session, choice.groups)
+
     # Answering it, in the background
 
-    def submit(self, question):
-        return self.worker.submit(self.worker.open().id, question)
+    def submit(self, asked):
+        if asked.choice:
+            reply = events.suggestion_reply(asked.choice.groups, asked.choice.chosen)
+            return self.worker.submit(asked.choice.session, reply)
+        return self.worker.submit(self.worker.open().id, asked.question)
 
     async def finish(self, asked):
         def last():
             return next((e for e in list(job.events) if e["type"] in ("answer", "error")), None)
 
+        if asked.choice:  # at once, so the buttons are gone while it's looked up
+            await self.edit(asked, {"content": "\n".join([*heading(asked.question, asked.picked), LOOKING]),
+                                    "components": [], "allowed_mentions": {"parse": []}})
         try:
-            job = await run_in_threadpool(self.submit, asked.question)
-        except workers.Full as e:
+            job = await run_in_threadpool(self.submit, asked)
+        except (workers.Full, workers.Busy) as e:  # Busy: a pick made before the last answer's job had ended
             event, how, ran = events.error(e), "queue full", False
+        except KeyError:  # the conversation ended since the pick
+            event, how, ran, asked.choice = events.error(GONE), "expired", True, None
         else:
             await self.until(asked, last)
             event = last() or events.error(LATE)
             how, ran = outcome(event), not last() or any(e["type"] == "started" for e in list(job.events))
-        if not ran:  # the queue or every model was full
+        payload = {"content": message(asked.question, event, asked.picked), "allowed_mentions": {"parse": []}}
+        if not ran and asked.choice:  # the queue or every model was full: the same pick can be made again
+            again = Choice(asked.choice.session, asked.question, asked.user, asked.choice.groups, asked.choice.picked)
+            payload["components"] = self.offer(again)
+        elif not ran:
             await run_in_threadpool(self.limits.refund, asked.user, asked.server)
-        sent = await self.edit(asked, {"content": message(asked.question, event), "allowed_mentions": {"parse": []}}) is not None
+        elif event["type"] == "answer" and pickable(event["suggestions"]):
+            payload["components"] = self.offer(Choice(job.session.id, asked.question, asked.user, event["suggestions"],
+                                                      asked.picked))
+        if asked.choice:
+            how += " after a pick"
+        sent = await self.edit(asked, payload) is not None
         await run_in_threadpool(self.record, asked.server, how if sent else "not delivered",
                                 round(time.monotonic() - asked.at, 1))
         if sent and event["type"] == "answer" and self.renderer:

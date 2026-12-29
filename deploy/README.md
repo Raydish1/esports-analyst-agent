@@ -73,10 +73,12 @@ To set it up, with an app from https://discord.com/developers/applications:
   midnight Pacific with Google's quota. The counts are on the volume (`/data/discord/limits.json`). A question that no
   model had room for doesn't count.
 - Usage by server: `fly ssh console -a brawlhalla-cortex -C "python /app/app/dev/discord_admin.py usage"`. It sums up
-  `/data/discord/requests.jsonl`, which has each command's time, server ID, outcome and seconds, and no user. To see
+  `/data/discord/requests.jsonl`, which has each command's or pick's time, server ID, outcome and seconds, and no user. To see
   which server an ID is, turn on Discord's Developer Mode, right-click the server and pick Copy Server ID.
 - The questions themselves are on the questions page (`/dev`), among the page's.
-- Each `/cortex` starts a new conversation, so there are no follow-ups.
+- Each `/cortex` starts a new conversation, so there are no follow-ups. The exception is an answer that asks which player
+  a name meant: its asker picks with a button (or a dropdown for each name, with several), and the answer replaces the
+  message. A pick isn't counted as a question. It works for 30 minutes, or until a restart.
 - A restart loses the questions being answered: their replies stay at "thinking" until Discord gives up on them.
 
 ## Gemini (the live page's models)

@@ -40,8 +40,16 @@ def answered(text, **more):
     return {"type": "answer", "text": text, "outcome": "answered", "problem": None, "notes": [], "suggestions": [], **more}
 
 
+def which(*names):
+    """An answer that asks which player each name meant, with two candidates each."""
+    return answered("Which one did you mean?", outcome="suggestions", suggestions=[{"name": n, "options": [
+        {"label": f"{n.title()}!", "detail": "47 official results, 2022 to 2026", "reply": "the first one"},
+        {"label": f"{n}_2", "detail": "", "reply": "the second one"}]} for n in names])
+
+
 class FakeAgent:
-    """Answers with event, once gate is open. room: what the model pool says to a claim."""
+    """Answers with event, once gate is open; a list of events answers in turn. room: what the model pool says to a
+    claim."""
 
     def __init__(self, event=None, cards=(), room=True):
         self.event, self.cards, self.room, self.asked = event or answered("megD won 3."), list(cards), room, []
@@ -54,7 +62,7 @@ class FakeAgent:
     def ask(self, question, emit):
         self.asked.append(question)
         self.gate.wait(10)
-        return self.event
+        return self.event.pop(0) if isinstance(self.event, list) else self.event
 
     def figures(self):
         return self.cards
@@ -266,6 +274,94 @@ class AnswerTest(BotTest):
         self.assertEqual(self.agent.asked, [])
 
 
+class PickTest(BotTest):
+    """The answer asks which player a name meant: its asker picks with a button, or a dropdown for each name."""
+
+    def ask(self, *events_, **options):
+        """Asks, and returns the components under the clarifying answer."""
+        self.start(FakeAgent(list(events_)), **options)
+        self.command("wins for dragon")
+        return self.sent(0)["components"]
+
+    def sent(self, n):
+        return json.loads(self.edited(n).content)
+
+    def click(self, component, value=None, user="u1"):
+        data = {"custom_id": component["custom_id"], **({"values": [value]} if value else {})}
+        return self.post({"type": 3, "application_id": "app", "token": "pick-token", "guild_id": "s1", "data": data,
+                          "member": {"user": {"id": user}}}).json()
+
+    def test_a_button_answers_the_question_in_the_same_message(self):
+        (row,) = self.ask(which("dragon"), answered("Dragon! won 3."), user=1)
+        self.assertEqual([b["label"] for b in row["components"]], ["1. Dragon!", "2. dragon_2"])
+        self.assertTrue(self.content().endswith(discord_bot.PICK))
+        self.assertEqual(self.click(row["components"][1]), {"type": 6})
+        self.assertEqual(self.sent(1), {"content": "> wins for dragon\n> dragon: **dragon\\_2**\n" + discord_bot.LOOKING,
+                                        "components": [], "allowed_mentions": {"parse": []}})
+        self.assertEqual(self.sent(2)["content"], "> wins for dragon\n> dragon: **dragon\\_2**\nDragon! won 3.")
+        self.assertIn("/pick-token/", str(self.edited(2).url))  # the pick's own 15 minutes
+        self.assertEqual(self.agent.asked, ["wins for dragon", "the second one"])
+        self.assertEqual(self.logged(2), [("s1", "suggestions"), ("s1", "answered after a pick")])
+        self.assertEqual(self.limits.used["user"]["u1"], 1)  # its limit is 1: the pick wasn't counted
+
+    def test_only_the_asker_can_pick_and_only_once(self):
+        (row,) = self.ask(which("dragon"), answered("Dragon! won 3."))
+        first = row["components"][0]
+        other = self.click(first, user="u2")
+        self.assertEqual((other["type"], other["data"]), (4, {"content": discord_bot.NOT_YOURS, "flags": 64}))
+        self.assertEqual(self.click(first), {"type": 6})
+        self.assertEqual(self.click(first)["data"]["content"], discord_bot.GONE)
+        self.logged(2)
+        self.assertEqual(len(self.agent.asked), 2)
+
+    def test_several_names_get_a_dropdown_each_and_the_last_pick_asks(self):
+        rows = self.ask(which("dragon", "godly"), answered("2-1."))
+        dragon, godly = (r["components"][0] for r in rows)
+        self.assertEqual([o.get("description") for o in dragon["options"]], ["47 official results, 2022 to 2026", None])
+        self.assertEqual(self.click(godly, "0"), {"type": 6})
+        self.assertEqual(self.click(godly, "1"), {"type": 6})  # changed before the other is picked
+        self.assertEqual(len(self.agent.asked), 1)
+        self.click(dragon, "0")
+        self.logged(2)
+        self.assertEqual(self.agent.asked[1], "the first one for dragon, the second one for godly")
+
+    def test_an_answer_to_a_pick_can_ask_about_another_name(self):
+        (row,) = self.ask(which("dragon"), which("godly"), answered("2-1."))
+        self.click(row["components"][0])
+        (row,) = self.sent(2)["components"]
+        self.click(row["components"][0])
+        self.assertEqual(self.sent(4)["content"], "> wins for dragon\n> dragon: **Dragon!**\n> godly: **Godly!**\n2-1.")
+
+    def test_a_pick_no_model_has_room_for_can_be_made_again(self):
+        (row,) = self.ask(which("dragon"), answered("Dragon! won 3."))
+        self.agent.room = pool.Full("day")
+        self.click(row["components"][0])
+        self.assertIn(events.TOMORROW, self.sent(2)["content"])
+        self.assertEqual(self.sent(2)["components"], [row])
+        self.assertEqual(self.limits.used["user"]["u1"], 1)  # nothing to give back
+        self.agent.room = True
+        self.click(row["components"][0])
+        self.assertIn("Dragon! won 3.", self.sent(4)["content"])
+
+    def test_a_pick_made_before_the_last_job_ended_can_be_made_again(self):
+        (row,) = self.ask(which("dragon"), answered("Dragon! won 3."))
+        (session,) = self.bot.worker.sessions.values()
+        self.eventually(lambda: not session.busy)
+        session.busy = True
+        self.click(row["components"][0])
+        self.assertEqual(self.sent(2)["components"], [row])
+
+    def test_a_pick_after_its_conversation_closed_says_so(self):
+        (row,) = self.ask(which("dragon"))
+        self.bot.worker.sessions.clear()
+        self.assertEqual(self.click(row["components"][0])["data"]["content"], discord_bot.GONE)
+
+    def test_a_long_answer_keeps_the_line_about_picking(self):
+        text = discord_bot.message("q", {**which("dragon"), "text": "a player " * 400})
+        self.assertLess(len(text), 2000)
+        self.assertTrue(text.endswith(discord_bot.PICK))
+
+
 class LimitTest(BotTest):
     def test_each_user_has_a_day_limit(self):
         self.start(user=2)
@@ -340,9 +436,8 @@ class MessageTest(unittest.TestCase):
         self.assertTrue(discord_bot.message("[free](https://x.example)", answered("No.")).startswith(
             "> \\[free\\]\\(https\\:\\/\\/x.example\\)\n"))
 
-    def test_suggestions_say_how_to_pick_one_and_errors_are_the_pages(self):
-        self.assertTrue(discord_bot.message("q", answered("Which one?", suggestions=[{"name": "x"}])).endswith(
-            discord_bot.PICK))
+    def test_names_without_buttons_say_how_to_pick_one_and_errors_are_the_pages(self):
+        self.assertTrue(discord_bot.message("q", which(*"abcdef")).endswith(discord_bot.RETYPE))
         self.assertIn(events.BUSY, discord_bot.message("q", events.unplaced("minute")))
         self.assertIn(events.DOWN, discord_bot.message("q", answered(None, problem=events.DOWN)))
 
