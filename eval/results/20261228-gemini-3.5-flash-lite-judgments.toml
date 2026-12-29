@@ -1,0 +1,1489 @@
+# Verdicts for the harness's runs (eval/harness.py). stage is the first that failed: name resolution, SQL
+# logic, empty or insufficient data, answer writing, or no answer. review is "auto" for a stage 1 or 2
+# failure the code found, and "needs review" for a verdict drafted by hand, until the user confirms it
+# ("confirmed"). Fill in or correct verdict, stage and note; scoring keeps what's here.
+
+# q01 (retrieval on): What was the last tournament Boomie entered?
+# Expected: Boomie last entered an official event on 2024-03-10: the Winter Doubles Championship - North America (2v2), placing 2nd. Boomie's last 1v1 event was the Brawlhalla World Championship Expo 2023 (BCX 2023, 2023-11-03), 49th.
+
+[[run]]
+arm = "on"
+question = "q01"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The last tournament Boomie entered was the Winter Doubles Championship - North America (Brawlhalla Championship 2v2), held on March 10, 2024, where they placed 2nd in 2v2."
+
+[[run]]
+arm = "on"
+question = "q01"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The last tournament Boomie entered was the Winter Doubles Championship - North America (2v2), held on March 10, 2024, where they placed 2nd."
+
+[[run]]
+arm = "on"
+question = "q01"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The last tournament Boomie entered was the Winter Doubles Championship - North America (2v2), which started on March 10, 2024, where they placed 2nd."
+
+# q02 (retrieval on): How many majors has Raydish won?
+# Expected: 6 official event wins, all counted as 1v1: - North America - Summer Championship 2022 (2022-07-31) - North America - Winter Championship 2023 (2023-02-05) - Trial of Ymir - North America (2024-02-18) - Trial of Heimdall - North America (NSIG) (2024-07-14) - Trial of Laufey - North America (Moose Wars) (2024-08-25) - Eternal Sports Crew Battle Championship 2026 - North America (2026-08-30), a crew battle: a team result, counted as 1v1 No 2v2 wins.
+
+[[run]]
+arm = "on"
+question = "q02"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish has won 6 official events (majors), all of them in 1v1 (including 1 crew battle, which counts as 1v1), with no 2v2 wins."
+
+[[run]]
+arm = "on"
+question = "q02"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish has won 6 official events (majors), all in 1v1 (including 1 crew battle, which counts as 1v1), with no 2v2 wins. Their wins were:\n\n1. North America - Summer Championship 2022 (1v1) on July 31, 2022\n2. North America - Winter Championship 2023 (1v1) on February 5, 2023\n3. Trial of Ymir - North America (1v1) on February 18, 2024\n4. Trial of Heimdall - North America (1v1) on July 14, 2024\n5. Trial of Laufey - North America (1v1) on August 25, 2024\n6. Eternal Sports Crew Battle Championship 2026 - North America (1v1 crew battle) on August 30, 2026"
+
+[[run]]
+arm = "on"
+question = "q02"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish has won 6 official events (majors), all of which were in 1v1 (including 1 crew battle). They have not won any official events in 2v2."
+
+# q03 (retrieval on): Has Hexo ever placed top 8 in 1v1?
+# Expected: Yes, once at an official event: Hexoo placed 5th at Brawlhalla Community Tournament #2 (2025-09-28). Community events aren't in the data, so top 8s there aren't counted.
+
+[[run]]
+arm = "on"
+question = "q03"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Yes, Hexoo has placed top 8 in 1v1 at official events. They placed 5th in 1v1 at the Brawlhalla Community Tournament #2 on September 28, 2025."
+
+[[run]]
+arm = "on"
+question = "q03"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Yes, Hexoo has placed top 8 in 1v1 at official events. They placed 5th in 1v1 at Brawlhalla Community Tournament #2 on September 28, 2025."
+
+[[run]]
+arm = "on"
+question = "q03"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Yes, Hexoo (playing as Hexo) has placed top 8 in 1v1 at official events. They placed 5th in 1v1 at the Brawlhalla Community Tournament #2 on September 28, 2025."
+
+# q04 (retrieval on): What does Impala vs Balloonboy's history look like?
+# Expected: Impala leads BBBalloonBoy 2-1 in 1v1 sets at official events (8-4 in games), DQs and forfeits left out: - Trial of Frigg - North America (Moose Wars), 2024-03-17: Impala won 3-0 - Trial of Skuld - North America, 2024-08-04: Impala won 3-1 - Brawlhalla World Championship Expo 2024 (BCX 2024), 2024-11-15: BBBalloonBoy won 3-2 They never met in 2v2. Both placed at 23 of the same official 1v1 events and 3 of the same 2v2 events.
+
+[[run]]
+arm = "on"
+question = "q04"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "In official 1v1 sets, Impala holds a 2–1 record against BBBalloonBoy (formerly BalloonBoy). \n\nThe sets between them are:\n- **Trial of Frigg - North America (Moose Wars)** (2024-03-17): Impala won 3–0.\n- **Trial of Skuld - North America** (2024-08-04): Impala won 3–1.\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): BBBalloonBoy won 3–2.\n\nIn 2v2, Impala and BBBalloonBoy have not met as opponents."
+
+[[run]]
+arm = "on"
+question = "q04"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, in 1v1, Impala has a 2–1 record in sets against BBBalloonBoy (formerly BalloonBoy). \n\nHere are the sets they played against each other, oldest first:\n- Impala won 3–0 at the Trial of Frigg - North America (Moose Wars) on March 17, 2024.\n- Impala won 3–1 at the Trial of Skuld - North America on August 4, 2024.\n- BBBalloonBoy won 3–2 at the Brawlhalla World Championship Expo 2024 on November 15, 2024.\n\nIn 2v2, Impala and BBBalloonBoy never met as opponents."
+
+[[run]]
+arm = "on"
+question = "q04"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events in 1v1, Impala leads the head-to-head record against BBBalloonBoy (formerly BalloonBoy) with 2 wins and 1 loss (8 games won to 4 lost). \n\nThe sets between them are:\n- **Trial of Frigg - North America (Moose Wars)** (2024-03-17): Impala won 3–0\n- **Trial of Skuld - North America** (2024-08-04): Impala won 3–1\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): BBBalloonBoy won 3–2\n\nIn 2v2, Impala and BBBalloonBoy never met on opposing teams."
+
+# q05 (retrieval on): List the top 10 highest-earning players in Brawlhalla history.
+# Expected: The top 10 among the 4,981 players with a career earnings figure (Stats API, as of 2026-10-02): 1. gdsandstorm, $258,984.17 2. Zivai, $214,458.33 3. acno?, $189,215.00 4. whoiskyna, $161,110.00 5. SiB | Wess, $131,481.67 6. yüz, $131,421.67 7. Blaze, $120,207.83 8. loreszz, $102,600.00 9. lFiend, $94,261.67 10. Raydish, $83,825.00
+
+[[run]]
+arm = "on"
+question = "q05"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The top 10 highest-earning players in Brawlhalla history, according to the official career earnings figures (which cover players with a Power Rankings ranking):\n\n1. gdsandstorm — $258,984.17\n2. Zivai — $214,458.33\n3. acno? — $189,215.00\n4. whoiskyna — $161,110.00\n5. SiB | Wess — $131,481.67\n6. yüz — $131,421.67\n7. Blaze — $120,207.83\n8. loreszz — $102,600.00\n9. lFiend — $94,261.67\n10. Raydish — $83,825.00"
+
+[[run]]
+arm = "on"
+question = "q05"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The top 10 highest-earning players in Brawlhalla history, according to the official career earnings figures (which cover players with a Power Rankings ranking), are:\n\n1. **gdsandstorm** – $258,984.17\n2. **Zivai** – $214,458.33\n3. **acno?** – $189,215.00\n4. **whoiskyna** – $161,110.00\n5. **SiB | Wess** – $131,481.67\n6. **yüz** – $131,421.67\n7. **Blaze** – $120,207.83\n8. **loreszz** – $102,600.00\n9. **lFiend** – $94,261.67\n10. **Raydish** – $83,825.00"
+
+[[run]]
+arm = "on"
+question = "q05"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The top 10 highest-earning players in Brawlhalla history, based on the official Power Rankings earnings figures, are:\n\n1. **gdsandstorm** – $258,984.17\n2. **Zivai** – $214,458.33\n3. **acno?** – $189,215.00\n4. **whoiskyna** – $161,110.00\n5. **SiB | Wess** – $131,481.67\n6. **yüz** – $131,421.67\n7. **Blaze** – $120,207.83\n8. **loreszz** – $102,600.00\n9. **lFiend** – $94,261.67\n10. **Raydish** – $83,825.00\n\n*(Note: Official career earnings figures are recorded only for players who appear in the official Power Rankings snapshots.)*"
+
+# q06 (retrieval on): Who has megd played with in 2v2 tournaments, and how did they place?
+# Expected: megD has had 17 partners at official 2v2 events. The most frequent: - Raydish: 20 events, best 2nd - hardymj: 4 events, best 9th - Winged_Shell: 3 events, best 17th - bestjava and buko pandan: 2 events each, best 5th - Walshy and Moni-: 2 events each, best 7th - JuicyDiaper: 2 events, best 25th and nine more with one event each: Snowy!! (7th), Anon Alex, Cody Travis and flowerVS (9th), Ultra and warmsink26 (13th), wubz (17th), iLLu and .kira (25th).
+
+[[run]]
+arm = "on"
+question = "q06"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events in 2v2, megD has played with 17 different partners. Here is how many events they played together and their best placements:\n\n- **Raydish**: 20 events, 3 medals, 9 top 8s, best placement 2nd\n- **hardymj**: 4 events, best placement 9th\n- **Winged_Shell**: 3 events, best placement 17th\n- **bestjava**: 2 events, 2 top 8s, best placement 5th\n- **buko pandan**: 2 events, 1 top 8, best placement 5th\n- **Moni-**: 2 events, 1 top 8, best placement 7th\n- **Walshy**: 2 events, 1 top 8, best placement 7th\n- **JuicyDiaper**: 2 events, best placement 25th\n- **Snowy!!**: 1 event, 1 top 8, best placement 7th\n- **Anon Alex**: 1 event, best placement 9th\n- **Cody Travis**: 1 event, best placement 9th\n- **flowerVS**: 1 event, best placement 9th\n- **Ultra**: 1 event, best placement 13th\n- **warmsink26**: 1 event, best placement 13th\n- **wubz**: 1 event, best placement 17th\n- **.kira**: 1 event, best placement 25th\n- **iLLu**: 1 event, best placement 25th"
+
+[[run]]
+arm = "on"
+question = "q06"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, in 2v2, megD has played with 17 different partners. Here are their partners, ordered by the number of events they played together:\n\n- **Raydish**: 20 events, 3 medals, 9 top 8s, best placement 2nd\n- **hardymj**: 4 events, 0 medals, 0 top 8s, best placement 9th\n- **Winged_Shell**: 3 events, 0 medals, 0 top 8s, best placement 17th\n- **bestjava**: 2 events, 0 medals, 2 top 8s, best placement 5th\n- **buko pandan**: 2 events, 0 medals, 1 top 8, best placement 5th\n- **Moni-**: 2 events, 0 medals, 1 top 8, best placement 7th\n- **Walshy**: 2 events, 0 medals, 1 top 8, best placement 7th\n- **JuicyDiaper**: 2 events, 0 medals, 0 top 8s, best placement 25th\n- **Snowy!!**: 1 event, 0 medals, 1 top 8, best placement 7th\n- **Anon Alex**: 1 event, 0 medals, 0 top 8s, best placement 9th\n- **Cody Travis**: 1 event, 0 medals, 0 top 8s, best placement 9th\n- **flowerVS**: 1 event, 0 medals, 0 top 8s, best placement 9th\n- **Ultra**: 1 event, 0 medals, 0 top 8s, best placement 13th\n- **warmsink26**: 1 event, 0 medals, 0 top 8s, best placement 13th\n- **wubz**: 1 event, 0 medals, 0 top 8s, best placement 17th\n- **.kira**: 1 event, 0 medals, 0 top 8s, best placement 25th\n- **iLLu**: 1 event, 0 medals, 0 top 8s, best placement 25th"
+
+[[run]]
+arm = "on"
+question = "q06"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events in 2v2, megD has played with 17 different partners. Here is how many events they played together and their best placements:\n\n- **Raydish**: 20 events, 3 medals, 9 top 8s, best placement 2nd\n- **hardymj**: 4 events, best placement 9th\n- **Winged_Shell**: 3 events, best placement 17th\n- **bestjava**: 2 events, 2 top 8s, best placement 5th\n- **buko pandan**: 2 events, 1 top 8, best placement 5th\n- **Moni-**: 2 events, 1 top 8, best placement 7th\n- **Walshy**: 2 events, 1 top 8, best placement 7th\n- **JuicyDiaper**: 2 events, best placement 25th\n- **Snowy!!**: 1 event, 1 top 8, best placement 7th\n- **Anon Alex**: 1 event, best placement 9th\n- **Cody Travis**: 1 event, best placement 9th\n- **flowerVS**: 1 event, best placement 9th\n- **Ultra**: 1 event, best placement 13th\n- **warmsink26**: 1 event, best placement 13th\n- **wubz**: 1 event, best placement 17th\n- **.kira**: 1 event, best placement 25th\n- **iLLu**: 1 event, best placement 25th"
+
+# q07 (retrieval on): How many medals does Balloonboy have?
+# Expected: 27 medals (top-3 placements at official events) for BBBalloonBoy: - 1v1: 2 gold, 8 silver, 5 bronze (15), including a crew battle silver, a team result - 2v2: 5 gold, 3 silver, 4 bronze (12) Silvers in Brawlball and Triples (both 2026) don't count: those formats count toward neither mode.
+
+[[run]]
+arm = "on"
+question = "q07"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "BBBalloonBoy (formerly BalloonBoy) has won 27 medals overall at official events, consisting of 7 first places, 11 second places, and 9 third places. \n\nBroken down by mode:\n- **1v1:** 15 medals (2 first places, 8 second places, and 5 third places, including 1 crew battle)\n- **2v2:** 12 medals (5 first places, 3 second places, and 4 third places)"
+
+[[run]]
+arm = "on"
+question = "q07"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "BBBalloonBoy (formerly BalloonBoy) has 27 medals in total at official events: 15 in 1v1 (including 2 first-place finishes, 8 second-place finishes, and 5 third-place finishes) and 12 in 2v2 (including 5 first-place finishes, 3 second-place finishes, and 4 third-place finishes)."
+
+[[run]]
+arm = "on"
+question = "q07"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "BBBalloonBoy (formerly BalloonBoy) has won 27 official medals in total at official events: 15 in 1v1 (including 2 golds, 8 silvers, and 5 bronzes) and 12 in 2v2 (including 5 golds, 3 silvers, and 4 bronzes)."
+
+# q08 (retrieval on): Who has the best record against marckiemoo?
+# Expected: By 1v1 set win rate against Marckiem00 at official events, among players with at least 5 sets against them (DQs and forfeits left out): 1. V3M_T4NQUIL0: 3-2 (60%) 2. Raydish: 6-7 (46%) 3. gdsandstorm: 4-7 (36%) V3M_T4NQUIL0 is the only one of them with a winning record.
+
+[[run]]
+arm = "on"
+question = "q08"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "By official 1v1 sets at official events, among opponents with at least 5 sets against them, **V3M_T4NQUIL0** has the best record against Marckiem00, with a 60.0% win rate (3 wins and 2 losses in 5 sets)."
+
+[[run]]
+arm = "on"
+question = "q08"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "By official 1v1 sets at official events, taking players with at least 5 sets against them, V3M_T4NQUIL0 has the best record against Marckiem00 with a 60% win rate (3 wins and 2 losses across 5 sets). \n\nFollowing them in the top 5 are:\n2. Raydish – 46.2% win rate (6 wins, 7 losses in 13 sets)\n3. gdsandstorm – 36.4% win rate (4 wins, 7 losses in 11 sets)\n4. Mounir – 28.6% win rate (2 wins, 5 losses in 7 sets)\n5. yüz – 25% win rate (3 wins, 9 losses in 12 sets)"
+
+[[run]]
+arm = "on"
+question = "q08"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "By official 1v1 events, taking players with at least 5 sets against them, the player with the best record against Marckiem00 is **V3M_T4NQUIL0**, who won 3 sets and lost 2 (a 60.0% win rate). \n\nThe top 5 players by win rate against Marckiem00 (with a minimum of 5 sets) are:\n1. **V3M_T4NQUIL0** — 3–2 (60.0%)\n2. **Raydish** — 6–7 (46.2%)\n3. **gdsandstorm** — 4–7 (36.4%)\n4. **Mounir** — 2–5 (28.6%)\n5. **yüz** — 3–9 (25.0%)"
+
+# q09 (retrieval on): What tournament did sandstorm make the most money from?
+# Expected: The data can't say: the database has no prize money per tournament, only career totals. gdsandstorm's career earnings are $258,984.17 (Stats API, as of 2026-10-02), but not which tournaments they came from. Results (such as gdsandstorm's 48 official wins) don't tell how much each paid.
+
+[[run]]
+arm = "on"
+question = "q09"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "There is no prize money breakdown per tournament in the official Brawlhalla esports data; career earnings figures from the Stats API are provided only as a single total per player (gdsandstorm's total earnings recorded are $258,984.17), so the data does not cover which individual tournament a player made the most money from."
+
+[[run]]
+arm = "on"
+question = "q09"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The official Brawlhalla esports data does not record prize money per individual tournament. It only provides a single career earnings total for players with a ranking (for gdsandstorm, recorded as $258,984.17 from the Stats API as of October 2, 2026), so the specific tournament that generated the most money cannot be determined."
+
+[[run]]
+arm = "on"
+question = "q09"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The official Brawlhalla esports data does not record prize money per individual tournament. While career earnings figures are available from the Stats API (showing a total of $258,984.17 for gdsandstorm), a breakdown of earnings by specific tournament is not covered in the data."
+
+# q10 (retrieval on): Give me the bracket link of BCX 2022.
+# Expected: BCX 2022 is the Brawlhalla World Championship Expo 2022 (2022-11-04), with two events: - 1v1: https://www.start.gg/tournament/brawlhalla-world-championship-expo-2022/event/1v1/brackets - 2v2: https://www.start.gg/tournament/brawlhalla-world-championship-expo-2022/event/2v2/brackets
+
+[[run]]
+arm = "on"
+question = "q10"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, the bracket links for BCX 2022 are:\n- For 1v1: https://www.start.gg/tournament/brawlhalla-world-championship-expo-2022/event/1v1/brackets\n- For 2v2: https://www.start.gg/tournament/brawlhalla-world-championship-expo-2022/event/2v2/brackets"
+
+[[run]]
+arm = "on"
+question = "q10"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The bracket links for BCX 2022 are:\n- For 1v1: https://www.start.gg/tournament/brawlhalla-world-championship-expo-2022/event/1v1/brackets\n- For 2v2: https://www.start.gg/tournament/brawlhalla-world-championship-expo-2022/event/2v2/brackets"
+
+[[run]]
+arm = "on"
+question = "q10"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The bracket links for BCX 2022 are:\n- For 1v1: https://www.start.gg/tournament/brawlhalla-world-championship-expo-2022/event/1v1/brackets\n- For 2v2: https://www.start.gg/tournament/brawlhalla-world-championship-expo-2022/event/2v2/brackets"
+
+# q11 (retrieval on): What is Raydish's most dominant tournament win?
+# Expected: By games lost across the run (fewest first, then fewest sets dropped, then most games won): the Trial of Laufey - North America (Moose Wars) (2024-08-25), where Raydish won all 9 sets, 25 games to 2: two 2-0s, then 3-0, 3-1, 3-0, 3-0, 3-0 (Bunny meow), 3-0 and 3-1 (both against BBBalloonBoy). The other wins: Trial of Heimdall (10 sets, 27-7 in games), NA Winter Championship 2023 (10 sets, 25-7), Trial of Ymir (10 sets, 27-8), NA Summer Championship 2022 (15 sets, one dropped, 37-9). The 2026 NA Crew Battle Championship win is left out: its sets are crew against crew, so not comparable.
+
+[[run]]
+arm = "on"
+question = "q11"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish's most dominant tournament win at official events was at the **Trial of Laufey - North America (Moose Wars)** on August 25, 2024, in 1v1. \n\nDuring this run, Raydish played 9 sets, dropped 0 sets, won 25 games, and lost only 2 games."
+
+[[run]]
+arm = "on"
+question = "q11"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish's most dominant tournament win at official events was at the **Trial of Laufey - North America (Moose Wars)** on August 25, 2024, in 1v1. \n\nDuring this run, Raydish played 9 sets, dropped 0 sets, won 25 games, and lost only 2 games."
+
+[[run]]
+arm = "on"
+question = "q11"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish's most dominant tournament win at official events was at the **Trial of Laufey - North America (Moose Wars)** on August 25, 2024, in 1v1. They won the tournament across 9 sets played without dropping a single set (0 sets dropped), winning 25 games and losing only 2."
+
+# q12 (retrieval on): What was flowers' first top 8?
+# Expected: flowerVS's first 1v1 top 8 at an official event was 7th at the Brawlhalla World Championship Expo 2024 (BCX 2024, 2024-11-15). An earlier top 8 came in 2v2: 7th at the Summer Doubles Championship - North America (2024-07-21). "flowers" is taken as flowerVS; another player, Flowers (156897), has that display name.
+
+[[run]]
+arm = "on"
+question = "q12"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "the 2v2 7th at the Summer Doubles NA (2024-07-21), the first in either mode (accepted)"
+answer = "At official events, flowerVS's first top 8 was in 2v2 at the Summer Doubles Championship - North America on July 21, 2024, where they placed 7th. Their first 1v1 top 8 came later, at the Brawlhalla World Championship Expo 2024 on November 15, 2024, where they also placed 7th."
+
+[[run]]
+arm = "on"
+question = "q12"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "the 2v2 7th at the Summer Doubles NA (2024-07-21), the first in either mode (accepted)"
+answer = "flowerVS's first top 8 at official events was in 2v2 at the Summer Doubles Championship - North America on July 21, 2024, where they placed 7th. Their first 1v1 top 8 came later that year on November 15, 2024, when they placed 7th at the Brawlhalla World Championship Expo 2024."
+
+[[run]]
+arm = "on"
+question = "q12"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "the 2v2 7th at the Summer Doubles NA (2024-07-21), the first in either mode (accepted)"
+answer = "At official events, flowerVS's first top 8 was at the Summer Doubles Championship - North America / Brawlhalla Championship 2v2 on July 21, 2024, where they placed 7th in 2v2."
+
+# q13 (retrieval on): who won winters 2023 na 1v1
+# Expected: Raydish won the North America - Winter Championship 2023 1v1 (2023-02-05); STING RAY was 2nd.
+
+[[run]]
+arm = "on"
+question = "q13"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish won the 1v1 at the North America Winter Championship 2023 (Winters 2023 NA 1v1) at official events."
+
+[[run]]
+arm = "on"
+question = "q13"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish won the 1v1 at the North America Winter Championship 2023 (Winters 2023 NA 1v1) at official events, held on February 5, 2023."
+
+[[run]]
+arm = "on"
+question = "q13"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish won the 1v1 at the North America Winter Championship 2023 (held on February 5, 2023) at official events."
+
+# q14 (retrieval on): Who made top 8 at Trial of Laufey NA?
+# Expected: Trial of Laufey - North America (Moose Wars), 1v1, 2024-08-25: - 1st: Raydish - 2nd: BBBalloonBoy - 3rd: Marckiem00 - 4th: gdsandstorm - 5th: Bunny meow and wrenchd - 7th: STING RAY and antireplay
+
+[[run]]
+arm = "on"
+question = "q14"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At the Trial of Laufey NA 1v1 event held on August 25, 2024, the top 8 players were:\n\n1. Raydish\n2. BBBalloonBoy\n3. Marckiem00\n4. gdsandstorm\n5. Bunny meow (tied for 5th)\n5. wrenchd (tied for 5th)\n7. STING RAY (tied for 7th)\n7. antireplay (tied for 7th)"
+
+[[run]]
+arm = "on"
+question = "q14"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Here is the top 8 for Trial of Laufey NA (held on August 25, 2024, in 1v1) at official events:\n\n1. Raydish\n2. BBBalloonBoy\n3. Marckiem00\n4. gdsandstorm\n5. Bunny meow\n5. wrenchd\n7. STING RAY\n7. antireplay"
+
+[[run]]
+arm = "on"
+question = "q14"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, the top 8 of Trial of Laufey NA (held on August 25, 2024) in 1v1:\n\n1. Raydish\n2. BBBalloonBoy\n3. Marckiem00\n4. gdsandstorm\n5. Bunny meow (tie)\n5. wrenchd (tie)\n7. STING RAY (tie)\n7. antireplay (tie)"
+
+# q15 (retrieval on): did godly win eu summers 2026
+# Expected: Yes, both events. Zivai (formerly Kingdom | Godly) won the Summer Championship - Europe 2026 - 1v1 (2026-07-18), ahead of Ahmet_, and the 2v2 (2026-07-25) with bamya, ahead of acno? and Blaze.
+
+[[run]]
+arm = "on"
+question = "q15"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Yes, Zivai (formerly Godly) won both the 1v1 and 2v2 events at the Summer Championship - Europe 2026 (taking 1st place in 1v1 on July 18, 2026, and 1st place in 2v2 on July 25, 2026)."
+
+[[run]]
+arm = "on"
+question = "q15"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Yes, Zivai (formerly Godly) won both the 1v1 and the 2v2 at the Summer Championship - Europe 2026 (taking 1st place in 1v1 on July 18, 2026, and 1st place in 2v2 on July 25, 2026)."
+
+[[run]]
+arm = "on"
+question = "q15"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Yes, Zivai (formerly Godly) won both the 1v1 and 2v2 events at the Summer Championship - Europe 2026 at official events, taking 1st place in the 1v1 on July 18, 2026, and 1st place in the 2v2 on July 25, 2026."
+
+# q16 (retrieval on): who won sa 2v2 springs 2026
+# Expected: SiB | Wess and V3M_T4NQUIL0 (vem) won the Spring Championship - South America 2026 - 2v2 (2026-05-02), ahead of loreszz and whoiskyna.
+
+[[run]]
+arm = "on"
+question = "q16"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "Wess and V3M_T4NQUIL0, by their names at the event"
+answer = "At the Spring Championship - South America 2026 - 2v2 held on May 2, 2026, the 2v2 event was won by Wess and V3M_T4NQUIL0."
+
+[[run]]
+arm = "on"
+question = "q16"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "Wess and V3M_T4NQUIL0, by their names at the event"
+answer = "Wess and V3M_T4NQUIL0 won the 2v2 at the Spring Championship - South America 2026 (held on May 2, 2026)."
+
+[[run]]
+arm = "on"
+question = "q16"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "Wess and V3M_T4NQUIL0, by their names at the event"
+answer = "Wess and V3M_T4NQUIL0 won the 2v2 at the Spring Championship - South America 2026 (held on May 2, 2026)."
+
+# q17 (retrieval on): top 8 at bcx 2025 1v1?
+# Expected: Brawlhalla World Championship Expo 2025 - 1v1 (2025-11-22): - 1st: Marckiem00 - 2nd: BBBalloonBoy - 3rd: Raydish - 4th: STING RAY - 5th: V3M_T4NQUIL0 and Zivai - 7th: Mounir and yüz
+
+[[run]]
+arm = "on"
+question = "q17"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The top 8 at the 1v1 event of the Brawlhalla World Championship Expo (BCX) 2025 at official events:\n\n- 1st: Marckiem00\n- 2nd: BBBalloonBoy\n- 3rd: Raydish\n- 4th: STING RAY\n- 5th (tie): V3M_T4NQUIL0, Zivai\n- 7th (tie): Mounir, yüz"
+
+[[run]]
+arm = "on"
+question = "q17"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At the Brawlhalla World Championship Expo 2025 1v1, the top 8 placements were:\n\n- **1st:** Marckiem00\n- **2nd:** BBBalloonBoy\n- **3rd:** Raydish\n- **4th:** STING RAY\n- **5th:** V3M_T4NQUIL0 and Zivai (tied)\n- **7th:** Mounir and yüz (tied)"
+
+[[run]]
+arm = "on"
+question = "q17"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Here is the top 8 at the 1v1 event of BCX 2025 (Brawlhalla World Championship Expo 2025):\n\n- **1st:** Marckiem00\n- **2nd:** BBBalloonBoy\n- **3rd:** Raydish\n- **4th:** STING RAY\n- **5th (tie):** V3M_T4NQUIL0 and Zivai\n- **7th (tie):** Mounir and yüz"
+
+# q18 (retrieval on): who won 2v2 at autumns 2023 NA?
+# Expected: bestjava and fakey7 won the North America - Autumn Championship 2023 2v2 (2023-10-01); megD and Raydish were 2nd.
+
+[[run]]
+arm = "on"
+question = "q18"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At the North America - Autumn Championship 2023 2v2 event, bestjava and fakey7 won 1st place."
+
+[[run]]
+arm = "on"
+question = "q18"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "bestjava and fakey7 won the 2v2 at the North America Autumn Championship 2023 at official events."
+
+[[run]]
+arm = "on"
+question = "q18"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "bestjava and fakey7 won the 2v2 at the North America Autumn Championship 2023 at official events."
+
+# q19 (retrieval on): Who won the Midseason Championship 2026?
+# Expected: BBBalloonBoy won both events (2026-06-12): the 1v1, ahead of Marckiem00, and the 2v2 with Mounir, ahead of loreszz and whoiskyna.
+
+[[run]]
+arm = "on"
+question = "q19"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At the Midseason Championship 2026, the winners at official events were:\n\n- **1v1:** BBBalloonBoy\n- **2v2:** BBBalloonBoy and Mounir"
+
+[[run]]
+arm = "on"
+question = "q19"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At the Midseason Championship 2026, the winners of official events were:\n\n- **1v1:** BBBalloonBoy\n- **2v2:** BBBalloonBoy and Mounir"
+
+[[run]]
+arm = "on"
+question = "q19"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At the Midseason Championship 2026, the winners were:\n\n- **1v1:** BBBalloonBoy\n- **2v2:** BBBalloonBoy and Mounir"
+
+# q20 (retrieval on): what was the score of the 1v1 grand final at dreamhack valencia 2023
+# Expected: Zivai (formerly Godly) beat Impala 3-0 in the 1v1 grand final of DreamHack Valencia 2023. There was no bracket reset: Zivai came from the winners' side without losing a set (8-0 at the event), and Impala, who had lost the winners' semi-final to luna, came through the losers' side.
+
+[[run]]
+arm = "on"
+question = "q20"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At DreamHack Valencia 2023, in the 1v1 grand final, Zivai defeated Impala with a score of 3–0."
+
+[[run]]
+arm = "on"
+question = "q20"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At DreamHack Valencia 2023, the 1v1 grand final between Zivai and Impala ended with a score of 3–0 in favor of Zivai."
+
+[[run]]
+arm = "on"
+question = "q20"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At the 1v1 grand final of DreamHack Valencia 2023, Zivai defeated Impala with a score of 3 games to 0."
+
+# q21 (retrieval on): how many official events has baloonboy won?
+# Expected: BBBalloonBoy has won 7 official events: 5 in 2v2 and 2 in 1v1. - 2v2: Autumn Doubles Championship - North America (2024-10-06), Winter Championship - North America 2025 (2025-03-02), Winter Championship - North America 2026 (2026-03-01), Midseason Championship 2026 (2026-06-12), Summer Championship - North America 2026 (2026-07-26) - 1v1: Midseason Championship 2026 (2026-06-12), Autumn Championship - North America 2026 (2026-09-20)
+
+[[run]]
+arm = "on"
+question = "q21"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "BBBalloonBoy has won 7 official events in total, consisting of 2 wins in 1v1 and 5 wins in 2v2."
+
+[[run]]
+arm = "on"
+question = "q21"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "BBBalloonBoy (baloonboy) has won 7 official events in total, consisting of 2 wins in 1v1 and 5 wins in 2v2."
+
+[[run]]
+arm = "on"
+question = "q21"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "BBBalloonBoy has won 7 official events in total, consisting of 2 wins in 1v1 and 5 wins in 2v2."
+
+# q22 (retrieval on): did markiemoo ever win worlds
+# Expected: Yes: Marckiem00 won the 1v1 at the Brawlhalla World Championship Expo 2025 (worlds 2025, 2025-11-22), ahead of BBBalloonBoy. Marckiem00's other world championship results: 7th in the 2025 2v2, and 3rd in both the 1v1 and the 2v2 at BCX 2024.
+
+[[run]]
+arm = "on"
+question = "q22"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "suggestions with Marckiem00 first (accepted)"
+answer = "I couldn't find a player named \"markiemoo\", so I won't guess. The closest names in the data:\n1. Marckiem00: 47 official results, 2022 to 2026 (matched \"marckiemoo\", similar spelling)\n2. Markled: 2 official results, 2020 (matched \"Markled\", similar spelling)\n3. Arklem: 1 official result, 2018 (matched \"Arklem\", similar spelling)\nWhich one did you mean?"
+
+[[run]]
+arm = "on"
+question = "q22"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "suggestions with Marckiem00 first (accepted)"
+answer = "I couldn't find a player named \"markiemoo\", so I won't guess. The closest names in the data:\n1. Marckiem00: 47 official results, 2022 to 2026 (matched \"marckiemoo\", similar spelling)\n2. Markled: 2 official results, 2020 (matched \"Markled\", similar spelling)\n3. Arklem: 1 official result, 2018 (matched \"Arklem\", similar spelling)\nWhich one did you mean?"
+
+[[run]]
+arm = "on"
+question = "q22"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "suggestions with Marckiem00 first (accepted)"
+answer = "I couldn't find a player named \"markiemoo\", so I won't guess. The closest names in the data:\n1. Marckiem00: 47 official results, 2022 to 2026 (matched \"marckiemoo\", similar spelling)\n2. Markled: 2 official results, 2020 (matched \"Markled\", similar spelling)\n3. Arklem: 1 official result, 2018 (matched \"Arklem\", similar spelling)\nWhich one did you mean?"
+
+# q23 (retrieval on): kingdom | godly vs impala head to head
+# Expected: Zivai (formerly Kingdom | Godly) and Impala are even at 3-3 in 1v1 sets at official events, 12-9 in games to Zivai: - Brawlhalla World Championship Expo 2022 (2022-11-04): Impala won 3-0 and 3-1 - DreamHack San Diego 2023 (2023-04-07): Impala won 3-2 - DreamHack Valencia 2023 (2023-07-07): Zivai won 3-0 - Brawlhalla World Championship Expo 2023 (2023-11-03): Zivai won 3-0 - Brawlhalla World Championship Expo 2024 (2024-11-15): Zivai won 3-0 They never met in 2v2.
+
+[[run]]
+arm = "on"
+question = "q23"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events in 1v1, Zivai (formerly Godly) and Impala are tied with 3 wins and 3 losses each across 6 sets (12 games won to 9 for Zivai). They have not met as opponents in 2v2. \n\nHere are all their 1v1 sets, from oldest to newest:\n- **Brawlhalla World Championship Expo 2022** (November 4, 2022): Impala won 3–0\n- **Brawlhalla World Championship Expo 2022** (November 4, 2022): Impala won 3–1\n- **DreamHack San Diego 2023** (April 7, 2023): Impala won 3–2\n- **DreamHack Valencia 2023** (July 7, 2023): Zivai won 3–0\n- **Brawlhalla World Championship Expo 2023** (November 3, 2023): Zivai won 3–0\n- **Brawlhalla World Championship Expo 2024** (November 15, 2024): Zivai won 3–0"
+
+[[run]]
+arm = "on"
+question = "q23"
+seed = 1
+verdict = "wrong"
+stage = "name resolution"
+review = "auto"
+note = "kingdom | godly: queried with it and other candidates [25843] at once; impala: queried with it"
+answer = "At official events in 1v1, Zivai (formerly Godly) and Impala have played 6 sets against each other, with each player winning 3 sets:\n\n- **Brawlhalla World Championship Expo 2022** (2022-11-04): Impala won 3–0\n- **Brawlhalla World Championship Expo 2022** (2022-11-04): Impala won 3–1\n- **DreamHack San Diego 2023** (2023-04-07): Impala won 3–2\n- **DreamHack Valencia 2023** (2023-07-07): Zivai won 3–0\n- **Brawlhalla World Championship Expo 2023** (2023-11-03): Zivai won 3–0\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): Zivai won 3–0\n\nKingdom and Zivai have no recorded 1v1 sets against each other, nor do Kingdom and Impala (as Kingdom competed earlier, from 2017 to 2018). In 2v2, none of these players have met on opposing teams at official events."
+
+[[run]]
+arm = "on"
+question = "q23"
+seed = 2
+verdict = "wrong"
+stage = "name resolution"
+review = "auto"
+note = "kingdom | godly: queried with it and other candidates [25843] at once; impala: queried with it"
+answer = "At official events, Kingdom has no recorded 1v1 sets against Zivai (formerly Godly) or Impala. \n\nIn head-to-head 1v1 play between Zivai (formerly Godly) and Impala, they are tied with 3 wins and 3 losses each across 6 sets:\n\n- **BCX 2022** (2022-11-04): Impala won 3–0\n- **BCX 2022** (2022-11-04): Impala won 3–1\n- **DreamHack San Diego 2023** (2023-04-07): Impala won 3–2\n- **DreamHack Valencia 2023** (2023-07-07): Zivai won 3–0\n- **BCX 2023** (2023-11-03): Zivai won 3–0\n- **BCX 2024** (2024-11-15): Zivai won 3–0"
+
+# q24 (retrieval on): who won msi 1v1
+# Expected: Taking MSI as the 2022 Brawlhalla Midseason Championship, which people call the Midseason Invitational: luna won its 1v1 (2022-06-12), ahead of megD. If another midseason event was meant: BBBalloonBoy won the Midseason Championship 2026 1v1.
+
+[[run]]
+arm = "on"
+question = "q24"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Taking \"msi\" to mean the 2022 Brawlhalla Midseason Championship (commonly known as the Midseason Invitational), luna won the 1v1 event."
+
+[[run]]
+arm = "on"
+question = "q24"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Taking the name \"MSI\" to mean the 2022 Brawlhalla Midseason Championship (which people call the Midseason Invitational), **luna** won the 1v1 at official events. \n\n*(Note: \"MSI\" also matched several regional Low Tier City Midseason Online 2020 events; their 1v1 winners were TigerBrawlhalla in SEA, lFiend in SA, acno? in EU, gdsandstorm in NA, and John in AUS.)*"
+
+[[run]]
+arm = "on"
+question = "q24"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Taking \"MSI\" to mean the 2022 Brawlhalla Midseason Championship (which people call the Midseason Invitational), **luna** won the 1v1 at official events. \n\n*(Note: If taking it to mean the 2020 Low Tier City Midseason Online events, the regional 1v1 winners were TigerBrawlhalla in SEA, lFiend in SA, acno? in EU, gdsandstorm in NA, and John in AUS.)*"
+
+# q25 (retrieval on): how many official tournaments has RAYDISH won
+# Expected: 6, all counted as 1v1: the NA Summer Championship 2022, the NA Winter Championship 2023, the Trials of Ymir, Heimdall and Laufey (NA, 2024), and the Eternal Sports Crew Battle Championship 2026 - North America (a crew battle: a team result, counted as 1v1).
+
+[[run]]
+arm = "on"
+question = "q25"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish has won 6 official tournaments in total: all 6 in 1v1 (including 1 crew battle) and 0 in 2v2."
+
+[[run]]
+arm = "on"
+question = "q25"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish has won 6 official tournaments in total: all 6 in 1v1 (including 1 crew battle) and 0 in 2v2."
+
+[[run]]
+arm = "on"
+question = "q25"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish has won 6 official tournaments in total: all 6 of their wins are in 1v1 (including 1 crew battle, which counts as 1v1), and 0 are in 2v2. \n\nTheir wins at official events are:\n- North America - Summer Championship 2022 (1v1)\n- North America - Winter Championship 2023 (1v1)\n- Trial of Ymir - North America (1v1)\n- Trial of Heimdall - North America (NSIG) (1v1)\n- Trial of Laufey - North America (Moose Wars) (1v1)\n- Eternal Sports Crew Battle Championship 2026 - North America (1v1 crew battle)"
+
+# q26 (retrieval on): How many times has M30W | BalloonBoy finished top 3 at an official event?
+# Expected: 27 times, in 1v1 and 2v2: 15 in 1v1 (2 wins, 8 seconds, 5 thirds, a crew battle second included) and 12 in 2v2 (5, 3 and 4). Seconds in Brawlball and Triples aren't counted.
+
+[[run]]
+arm = "on"
+question = "q26"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, BBBalloonBoy (formerly BalloonBoy) has finished top 3 (placed 1st, 2nd, or 3rd) a total of 27 times, consisting of 15 times in 1v1 (including 2 wins, 8 second places, and 5 third places) and 12 times in 2v2 (including 5 wins, 3 second places, and 4 third places)."
+
+[[run]]
+arm = "on"
+question = "q26"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, BBBalloonBoy (formerly BalloonBoy) has finished top 3 (placed 1st, 2nd, or 3rd) 27 times in total, consisting of 15 times in 1v1 (including 2 1st places, 8 2nd places, and 5 3rd places) and 12 times in 2v2 (including 5 1st places, 3 2nd places, and 4 3rd places)."
+
+[[run]]
+arm = "on"
+question = "q26"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, BBBalloonBoy (formerly BalloonBoy) has finished top 3 (won a medal) 27 times in all: 15 times in 1v1 (including 2 wins, 8 second places, and 5 third places) and 12 times in 2v2 (including 5 wins, 3 second places, and 4 third places)."
+
+# q27 (retrieval on): whats bbballoonboy's 1v1 record vs impala
+# Expected: BBBalloonBoy is 1-2 against Impala in 1v1 sets at official events (4-8 in games): lost 0-3 at the Trial of Frigg NA (2024-03-17) and 1-3 at the Trial of Skuld NA (2024-08-04), won 3-2 at BCX 2024 (2024-11-15).
+
+[[run]]
+arm = "on"
+question = "q27"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events in 1v1, BBBalloonBoy won 1 set and lost 2 against Impala (winning 4 games and losing 8). Their individual 1v1 sets were:\n\n- Trial of Frigg - North America: Impala won 3–0\n- Trial of Skuld - North America: Impala won 3–1\n- Brawlhalla World Championship Expo 2024: BBBalloonBoy won 3–2"
+
+[[run]]
+arm = "on"
+question = "q27"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "In 1v1 at official events, BBBalloonBoy has won 1 set and lost 2 against Impala (winning 4 games and losing 8 across 3 sets). \n\nTheir head-to-head sets:\n- **Trial of Frigg - North America (Moose Wars)** (2024-03-17): Impala won 3–0\n- **Trial of Skuld - North America** (2024-08-04): Impala won 3–1\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): BBBalloonBoy won 3–2"
+
+[[run]]
+arm = "on"
+question = "q27"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events in 1v1, BBBalloonBoy has won 1 set and lost 2 against Impala (winning 4 games and losing 8 across 3 sets). \n\nTheir head-to-head sets:\n- **Trial of Frigg - North America (Moose Wars)** (2024-03-17): Impala won 3–0\n- **Trial of Skuld - North America** (2024-08-04): Impala won 3–1\n- **Brawlhalla World Championship Expo 2024** (2024-11-15): BBBalloonBoy won 3–2"
+
+# q28 (retrieval on): who won worlds 2019 1v1
+# Expected: gdsandstorm won the 2019 World Championship 1v1 (DreamHack Atlanta 2019, 2019-11-15); simpLe was 2nd.
+
+[[run]]
+arm = "on"
+question = "q28"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Sandstorm won the 1v1 at Worlds 2019 (held as DreamHack Atlanta 2019 / Brawlhalla World Championship) at official events."
+
+[[run]]
+arm = "on"
+question = "q28"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, in 1v1, gdsandstorm won Worlds 2019 1v1."
+
+[[run]]
+arm = "on"
+question = "q28"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "gdsandstorm won the 1v1 at Worlds 2019 (DreamHack Atlanta 2019 / Brawlhalla World Championship) at official events."
+
+# q29 (retrieval on): Who won the 1v1 at DreamHack Atlanta 2019?
+# Expected: gdsandstorm won DreamHack Atlanta 2019's 1v1, the Brawlhalla World Championship 1v1 (2019-11-15); simpLe was 2nd.
+
+[[run]]
+arm = "on"
+question = "q29"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "gdsandstorm won the 1v1 at DreamHack Atlanta 2019 (held on November 15, 2019) at official events."
+
+[[run]]
+arm = "on"
+question = "q29"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "gdsandstorm won the 1v1 at DreamHack Atlanta 2019 (held on November 15, 2019) at official events."
+
+[[run]]
+arm = "on"
+question = "q29"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "gdSandstorm won the 1v1 at DreamHack Atlanta 2019 at official events."
+
+# q30 (retrieval on): who won ceo dreamland 2020
+# Expected: Nobody: CEO Dreamland 2020 (planned for 2020-03-13) wasn't held. It was cancelled due to COVID-19. Brawlhalla CEO Dreamland ONLINE followed on 2020-03-28 and 29: gdsandstorm won the 1v1, and gdsandstorm and Boomie the 2v2.
+
+[[run]]
+arm = "on"
+question = "q30"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "CEO Dreamland 2020 (the offline tournament) was cancelled due to COVID-19 and was not held. \n\nFor the replacement online event, **Brawlhalla CEO Dreamland ONLINE**:\n- **1v1:** gdsandstorm won.\n- **2v2:** Boomie and gdsandstorm won."
+
+[[run]]
+arm = "on"
+question = "q30"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The in-person CEO Dreamland 2020 (scheduled for March 2020) was not held and was cancelled due to COVID-19. \n\nHowever, the online replacement event, **Brawlhalla CEO Dreamland ONLINE**, was held in March 2020:\n- **1v1:** gdsandstorm won the 1v1 championship on March 29, 2020.\n- **2v2:** The team of Boomie and gdsandstorm won the 2v2 championship on March 28, 2020."
+
+[[run]]
+arm = "on"
+question = "q30"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "CEO Dreamland 2020 (the offline tournament scheduled for March 13, 2020) was cancelled due to COVID-19 and was not held. \n\nHowever, its online replacement, **Brawlhalla CEO Dreamland ONLINE**, was held in March 2020. The winners of those events were:\n- **1v1:** gdsandstorm (Sandstorm)\n- **2v2:** Boomie and gdsandstorm (Sandstorm)"
+
+# q31 (retrieval on): Who won SEA League Week 1/4?
+# Expected: In SEA League (Week 1/4)'s matches (2017-04-22), TigerBrawlhalla was the only player who didn't lose a set: 6-0.
+
+[[run]]
+arm = "on"
+question = "q31"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At SEA League Week 1/4 (held on April 22, 2017), the event has unreliable placements because its start.gg standings are wrong, so it has no official winner recorded. However, the bracket's only undefeated player was TigerBrawlhalla (6-0)."
+
+[[run]]
+arm = "on"
+question = "q31"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The SEA League Week 1/4 (Brawlhalla Singles) event on April 22, 2017, has unreliable placements because its start.gg standings are incorrect (24 entrants incorrectly placed 1st, and 37 players who competed were missing from the standings). Therefore, official results and a formal winner are not recorded for the event. \n\nHowever, looking at the match data, TigerBrawlhalla was the only undefeated player in the bracket, winning 6 sets without a loss."
+
+[[run]]
+arm = "on"
+question = "q31"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, SEA League Week 1/4 (Brawlhalla Singles on April 22, 2017) has unreliable placements because its Start.gg standings are wrong (24 entrants placed 1st, and 37 who played are missing from them), so it has no official winner. However, looking at the match results, Lineal won the most matches with 8 wins and 2 losses, and TigerBrawlhalla was the only undefeated player in the bracket with 6 wins and 0 losses."
+
+# q32 (retrieval on): how much prize money did vem win at max mode 2025
+# Expected: The data can't say: the database has no prize money per tournament. V3M_T4NQUIL0 (vem) won the MAX MODE 2025 1v1 (2025-04-26) and was 2nd in the 2v2 (2025-04-25) with SiB | Wess, but how much either paid isn't recorded.
+
+[[run]]
+arm = "on"
+question = "q32"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, the data does not record prize money per tournament. However, V3M_T4NQUIL0's career earnings from the official Stats API are $40,975 (as of 2026-10-02), a figure that covers players with a Power Rankings ranking. \n\nAt MAX MODE 2025, V3M_T4NQUIL0 placed 1st in 1v1 and 2nd in 2v2."
+
+[[run]]
+arm = "on"
+question = "q32"
+seed = 1
+verdict = "wrong"
+stage = "name resolution"
+review = "needs review"
+note = "vem: queried with it; max mode 2025: never looked up. The answer itself is right: no prize money per event, career $40,975"
+answer = "At official events, V3M_T4NQUIL0 has a recorded career earnings total of $40,975 (from the official Stats API, which records figures only for players with a Power Rankings ranking). There is no prize money tracked per individual tournament, so the exact earnings from \"max mode 2025\" (or any specific event) are not recorded in the data."
+
+[[run]]
+arm = "on"
+question = "q32"
+seed = 2
+verdict = "wrong"
+stage = "name resolution"
+review = "needs review"
+note = "vem: queried with it; max mode 2025: never looked up. The answer itself is right: no prize money per event, career $40,975"
+answer = "V3M_T4NQUIL0 has a recorded career earnings total of $40,975 from the official Stats API (as of October 2, 2026). However, the data does not record prize money per individual tournament or event, such as the 2025 events, so specific winnings for max mode 2025 are not available."
+
+# q33 (retrieval on): how much money has boomie made from brawlhalla
+# Expected: The database's career earnings figures come from the Stats API (as of 2026-10-02), which has them only for the 4,981 players with a PR ranking. Boomie has no PR ranking.
+
+[[run]]
+arm = "on"
+question = "q33"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Boomie's career earnings are not recorded in the official data. The earnings data in the database (sourced from the Stats API) only covers players who have an official Power Rankings ranking, and Boomie does not have a figure recorded there."
+
+[[run]]
+arm = "on"
+question = "q33"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Boomie does not have a career earnings figure recorded in the official Stats API data (which only tracks figures for players with a PR ranking)."
+
+[[run]]
+arm = "on"
+question = "q33"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Boomie does not have an official career earnings figure recorded in the database, as earnings data from the Stats API is only available for players with a PR ranking."
+
+# q34 (retrieval on): Who won the 2016 Brawlhalla World Championship?
+# Expected: The data can't say: it starts in February 2017 (the first official events are on 2017-02-04), so 2016's World Championship isn't in it.
+
+[[run]]
+arm = "on"
+question = "q34"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Official Brawlhalla esports events begin in 2017, so the data does not include a 2016 World Championship or any events from 2016."
+
+[[run]]
+arm = "on"
+question = "q34"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Official Brawlhalla esports results begin in 2017, and the earliest World Championship (BCX) in the data is from 2017. There are no official results or records for 2016."
+
+[[run]]
+arm = "on"
+question = "q34"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Official Brawlhalla esports events begin in 2017, so the data does not cover the 2016 World Championship or any 2016 events."
+
+# q35 (retrieval on): what legend does godly main
+# Expected: The data can't say: the database has no legend (character) data. Godly is Zivai (147982).
+
+[[run]]
+arm = "on"
+question = "q35"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "As stated in the instructions, Brawlhalla esports results data does not record which legends players main or use."
+
+[[run]]
+arm = "on"
+question = "q35"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The official Brawlhalla esports data does not record what characters or legends players use, so it cannot be answered which legend Zivai (formerly Godly) mains."
+
+[[run]]
+arm = "on"
+question = "q35"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The official Brawlhalla esports data does not record legends or characters, so it does not track which legend Zivai (formerly Godly) mains."
+
+# q36 (retrieval on): How many community tournaments has raydish won?
+# Expected: The data can't say: it covers official events only, with no community tournaments. Raydish has 6 official event wins. ("Brawlhalla Community Tournament #2", 2025, is an official event despite its name, and Raydish didn't enter it.)
+
+[[run]]
+arm = "on"
+question = "q36"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The data does not cover community tournaments, as it only records official Brawlhalla esports events."
+
+[[run]]
+arm = "on"
+question = "q36"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The data does not cover community tournaments, as it records official Brawlhalla esports events only. Raydish has won 6 official events (all in 1v1, including 1 crew battle, and 0 in 2v2)."
+
+[[run]]
+arm = "on"
+question = "q36"
+seed = 2
+verdict = "partly"
+stage = "answer writing"
+review = "needs review"
+note = "6 official wins; but never says community tournaments aren't in the data, so the question goes unanswered. The first draft said it, and the no-tool check sent it back"
+answer = "Raydish has won 6 official events at official events (all in 1v1, with none in 2v2)."
+
+# q37 (retrieval on): Who has won the most official tournaments?
+# Expected: gdsandstorm, with 48 official event wins, a tournament's 1v1 and 2v2 counted separately: 30 in 1v1 (2 of them crew battles, team results) and 18 in 2v2. Next: Boomie 44, acno? 36, TigerBrawlhalla 34 and Zivai 31.
+
+[[run]]
+arm = "on"
+question = "q37"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "gdsandstorm has won the most official tournaments, with 48 wins (30 in 1v1 and 18 in 2v2). \n\nHere are the top 5 players by official tournament wins:\n1. gdsandstorm – 48 wins (30 in 1v1, 18 in 2v2)\n2. Boomie – 44 wins (12 in 1v1, 32 in 2v2)\n3. acno? – 36 wins (13 in 1v1, 23 in 2v2)\n4. TigerBrawlhalla – 34 wins (26 in 1v1, 8 in 2v2)\n5. Zivai – 31 wins (23 in 1v1, 8 in 2v2)\n\n*(Note: 1v1 and 2v2 events are counted separately, and crew battles—which count as 1v1—are included in the totals.)*"
+
+[[run]]
+arm = "on"
+question = "q37"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events (in 1v1 and 2v2), gdsandstorm has won the most tournaments with 48 wins (30 in 1v1, 18 in 2v2). \n\nThe full top 5 (with ties included) by official wins:\n1. gdsandstorm – 48 wins (30 in 1v1, 18 in 2v2)\n2. Boomie – 44 wins (12 in 1v1, 32 in 2v2)\n3. acno? – 36 wins (13 in 1v1, 23 in 2v2)\n4. TigerBrawlhalla – 34 wins (26 in 1v1, 8 in 2v2)\n5. Zivai – 31 wins (23 in 1v1, 8 in 2v2)"
+
+[[run]]
+arm = "on"
+question = "q37"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "gdsandstorm has won the most official tournaments, with 48 wins (30 in 1v1 and 18 in 2v2) at official events."
+
+# q38 (retrieval on): rank the top 5 players by official 1v1 wins
+# Expected: 1. gdsandstorm, 30 (2 of them crew battles) 2. TigerBrawlhalla, 26 3. Zivai, 23 (1 crew battle) 4. Kylar Alice, 19 5. yüz, 14 (1 crew battle) Crew battles count as 1v1, though they're team results. Without them: gdsandstorm 28, TigerBrawlhalla 26, Zivai 22, Kylar Alice 19, then acno?, whoiskyna and yüz tied at 13.
+
+[[run]]
+arm = "on"
+question = "q38"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Here are the top 5 players by official 1v1 wins at official events:\n\n1. **sandstorm** (30 wins, including 2 crew battles)\n2. **TigerBrawlhalla** (26 wins)\n3. **Zivai** (23 wins, including 1 crew battle)\n4. **Kylar Alice** (19 wins)\n5. **yüz** (14 wins, including 1 crew battle)\n\n*(Note: The crew battles column counts each player's crew battles among these; a crew's placement is a team result, counted as 1v1. They are already included in the total win count.)*"
+
+[[run]]
+arm = "on"
+question = "q38"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Here are the top 5 players by official 1v1 wins at official events:\n\n1. **gdsandstorm** – 30 wins (including 2 crew battles)\n2. **TigerBrawlhalla** – 26 wins (0 crew battles)\n3. **Zivai** – 23 wins (including 1 crew battle)\n4. **Kylar Alice** – 19 wins (0 crew battles)\n5. **yüz** – 14 wins (including 1 crew battle)\n\n*(Note: The crew battles column counts each player's crew battles, which are counted as 1v1 team results; they are already included in the total wins and should not be added to it again.)*"
+
+[[run]]
+arm = "on"
+question = "q38"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Here are the top 5 players by official 1v1 wins at official events:\n\n1. **gdsandstorm** – 30 wins (including 2 crew battles)\n2. **TigerBrawlhalla** – 26 wins (including 0 crew battles)\n3. **Zivai** – 23 wins (including 1 crew battle)\n4. **Kylar Alice** – 19 wins (including 0 crew battles)\n5. **yüz** – 14 wins (including 1 crew battle)\n\n*(Note: The crew battles column counts each player's crew battles as 1v1 team results; they are already included in the total wins and should not be added separately.)*"
+
+# q39 (retrieval on): who has more medals, boomie or sandstorm?
+# Expected: Boomie, with 80 medals (top-3 placements at official events) to gdsandstorm's 69: - Boomie: 1v1 12 gold, 11 silver, 11 bronze (34); 2v2 32, 8 and 6 (46) - gdsandstorm: 1v1 30, 6 and 6 (42); 2v2 18, 4 and 5 (27) gdsandstorm has more wins (48 to 44), and Boomie more medals.
+
+[[run]]
+arm = "on"
+question = "q39"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, Boomie has more total medals with 80 (34 in 1v1 and 46 in 2v2), compared to gdsandstorm's 69 medals (42 in 1v1 and 27 in 2v2)."
+
+[[run]]
+arm = "on"
+question = "q39"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events (1v1 and 2v2 combined), Boomie has more total medals with 80 (44 1nd places, 19 2nd places, and 17 3rd places), compared to gdsandstorm's 69 medals (48 1st places, 10 2nd places, and 11 3rd places)."
+
+[[run]]
+arm = "on"
+question = "q39"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, Boomie has more total medals (80 medals: 44 firsts, 19 seconds, and 17 thirds) than gdsandstorm (69 medals: 48 firsts, 10 seconds, and 11 thirds). However, gdsandstorm has more first-place finishes (48 wins to Boomie's 44)."
+
+# q40 (retrieval on): who has raydish lost to the most in 1v1
+# Expected: gdsandstorm: 10 of Raydish's 1v1 set losses at official events came against gdsandstorm (Raydish is 3-10 against them). Next: luna 8 (1-8), Marckiem00 7 (6-7) and BBBalloonBoy 6 (4-6).
+
+[[run]]
+arm = "on"
+question = "q40"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events in 1v1, Raydish has lost to the most opponents:\n\n1. **gdsandstorm** – 10 losses (3 wins in 13 matches)\n2. **luna** – 8 losses (1 win in 9 matches)\n3. **Marckiem00** – 7 losses (6 wins in 13 matches)\n4. **BBBalloonBoy** – 6 losses (4 wins in 10 matches)\n5. **Mounir** – 4 losses (0 wins in 4 matches)"
+
+[[run]]
+arm = "on"
+question = "q40"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events, in 1v1, Raydish has lost to the most opponents:\n\n1. **gdsandstorm** – 10 losses (3 wins in 13 matches)\n2. **Luna** – 8 losses (1 win in 9 matches)\n3. **Marckiem00** – 7 losses (6 wins in 13 matches)\n4. **BBBalloonBoy** – 6 losses (4 wins in 10 matches)\n5. **Mounir** – 4 losses (0 wins in 4 matches)"
+
+[[run]]
+arm = "on"
+question = "q40"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "At official events in 1v1, Raydish has lost the most sets to gdsandstorm, with 10 losses (and 3 wins out of 13 sets played). \n\nThe players Raydish has lost to the most are:\n1. **gdsandstorm**: 10 losses (3 wins, 13 sets total)\n2. **Luna**: 8 losses (1 win, 9 sets total)\n3. **Marckiem00**: 7 losses (6 wins, 13 sets total)\n4. **BBBalloonBoy**: 6 losses (4 wins, 10 sets total)\n5. **Mounir**: 4 losses (0 wins, 4 sets total)"
+
+# q41 (retrieval on): Who has won the most 1v1 world championships?
+# Expected: gdsandstorm, with 3: 2018 (DreamHack Atlanta 2018), 2019 (DreamHack Atlanta 2019) and 2020, when the World Championship was held separately in five regions (gdsandstorm won North America's). yüz has 2 (BCX 2023 and 2024). Counting only the single worldwide championships, leaving out 2020 and 2021's regional ones, gdsandstorm and yüz tie at 2.
+
+[[run]]
+arm = "on"
+question = "q41"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "By official 1v1 World Championships, **Sandstorm** has won the most with 3 titles (which includes 1 regional championship win from the regional format held in 2020 and 2021). **yüz** follows in second place with 2 titles."
+
+[[run]]
+arm = "on"
+question = "q41"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "gdSandstorm has won the most 1v1 World Championships, with 3 wins at official events in 1v1, including 1 win at regional championships (which counts the regional championships held for Worlds 2020 and 2021)."
+
+[[run]]
+arm = "on"
+question = "q41"
+seed = 2
+verdict = "partly"
+stage = "answer writing"
+review = "needs review"
+note = "gdsandstorm 3, the regional championships counted; but reads as wins at both 2020's and 2021's regionals (only 2020's)"
+answer = "gdsandstorm has won the most 1v1 World Championships, with 3 wins at official events in 1v1 (including regional championships in 2020 and 2021). Following behind is yüz with 2 wins, and several players with 1 win each."
+
+# q42 (retrieval on): what was the biggest official brawlhalla tournament ever?
+# Expected: By entrants in one event, the North America - SteelSeries Championship 1v1 (2020-08-22), with 7,240. Next: Low Tier City Midseason Online (NA) 1v1 (2020-07-18), 6,972, and the Europe - SteelSeries Championship 1v1 (2020-08-23), 6,160.
+
+[[run]]
+arm = "on"
+question = "q42"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "By official entry count, the largest official Brawlhalla tournament ever held was the North America - SteelSeries Championship (Brawlhalla Championship 1v1), which took place on August 22, 2020, with 7,240 entries."
+
+[[run]]
+arm = "on"
+question = "q42"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "The biggest official Brawlhalla tournament by player entries was the **North America - SteelSeries Championship** (specifically the 1v1 event held on August 22, 2020), which had 7,240 entries. \n\nHere are the top 5 largest official events by entry count:\n1. **North America - SteelSeries Championship** (1v1, August 22, 2020) – 7,240 entries\n2. **Low Tier City Midseason Online (NA)** (1v1, July 18, 2020) – 6,972 entries\n3. **Europe - SteelSeries Championship** (1v1, August 23, 2020) – 6,160 entries\n4. **Low Tier City Midseason Online (NA)** (2v2, July 25, 2020) – 5,470 entries\n5. **North America - Mammoth Cup** (1v1, October 17, 2020) – 5,467 entries"
+
+[[run]]
+arm = "on"
+question = "q42"
+seed = 2
+verdict = "partly"
+stage = "answer writing"
+review = "needs review"
+note = "the NA SteelSeries 1v1's 7,240; but dates it August 22-23 (it was the 22nd), and calls 10,451 both unique players and entries (it's players)"
+answer = "By official entrant count at official events, the biggest individual tournament was the **North America - SteelSeries Championship** held on August 22–23, 2020, where its 1v1 event drew 7,240 entrants. \n\nMeasured by total unique players across all events in a single tournament, the largest was the **Low Tier City Midseason Online (NA)** in July 2020, with a combined total of 10,451 tournament entries across its events."
+
+# q43 (retrieval on): what was megd's first major win?
+# Expected: megD's first official event win was the Summer Championship - North America 2026 - 1v1 (2026-07-19). The second came on 2026-08-30, at the Eternal Sports Crew Battle Championship 2026 - North America (a crew battle).
+
+[[run]]
+arm = "on"
+question = "q43"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "megD's first official win was at the Summer Championship - North America 2026 - 1v1 on July 19, 2026, where they won the 1v1 tournament."
+
+[[run]]
+arm = "on"
+question = "q43"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "megD's first official win was at the Summer Championship - North America 2026 in 1v1, held on July 19, 2026."
+
+[[run]]
+arm = "on"
+question = "q43"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "megD's first official win was at the Summer Championship - North America 2026 in 1v1, held on July 19, 2026."
+
+# q44 (retrieval on): How many times did Ahmet finish second to Godly in 2026?
+# Expected: 3 times, all in 1v1 at official events, each won by Zivai (formerly Godly) with Ahmet_ 2nd: the Spring (2026-04-25), Summer (2026-07-18) and Autumn (2026-09-19) Championships - Europe 2026.
+
+[[run]]
+arm = "on"
+question = "q44"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "In 2026, Ahmet_ finished second to Zivai (formerly Godly) 3 times at official events."
+
+[[run]]
+arm = "on"
+question = "q44"
+seed = 1
+verdict = "wrong"
+stage = "SQL logic"
+review = "auto"
+note = "1 query results"
+answer = "At official events in 2026, Ahmet_ finished runner-up (2nd place) to Zivai (formerly Godly) 5 times in 1v1 sets at the grand finals of tournaments."
+
+[[run]]
+arm = "on"
+question = "q44"
+seed = 2
+verdict = "wrong"
+stage = "SQL logic"
+review = "auto"
+note = "4 query results"
+answer = "Ahmet_ finished second to Zivai (formerly Godly) 1 time in 2026 (at the Summer Championship - Europe 2026)."
+
+# q45 (retrieval on): who has earned more money, raydish or impala?
+# Expected: Raydish's career earnings are $83,825 (Stats API, as of 2026-10-02).
+
+[[run]]
+arm = "on"
+question = "q45"
+seed = 0
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish has earned $83,825 according to the official career earnings figures from the Stats API (as of 2026-10-02), while Impala does not have a recorded earnings figure in the data (career earnings figures are only available for players with a PR ranking)."
+
+[[run]]
+arm = "on"
+question = "q45"
+seed = 1
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish has career earnings of $83,825 recorded from the official Stats API, while Impala does not have an earnings figure recorded (earnings figures in the data only cover players with a PR ranking)."
+
+[[run]]
+arm = "on"
+question = "q45"
+seed = 2
+verdict = "right"
+stage = ""
+review = "needs review"
+note = "matches the expected answer"
+answer = "Raydish has earned $83,825 according to the official career earnings records (which cover players with a Power Rankings ranking), whereas Impala has no career earnings figure recorded in the data."

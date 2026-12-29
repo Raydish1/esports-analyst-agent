@@ -2,6 +2,50 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-28: the 45 questions on both Flash-Lite models
+
+**What it asked.** The public site has answered on Gemini's free models since 2026-12-21, but the evaluation hadn't been
+run on them. How do its two Flash-Lite models, which answer most questions, do on the regression set?
+
+**Setup.** The 45 questions on eval-v1 at three seeds, one model at a time, with the agent as of `c986021`. Runs
+`20261228-gemini-3.1-flash-lite` (8:07 AM ET) and `20261228-gemini-3.5-flash-lite` (11:07 PM ET). Both finished with no
+quota stop.
+
+**Results**, beside November's last Qwen run (`20261121-final-questions`):
+
+| | Qwen, Nov 21 | 3.1 Flash-Lite | 3.5 Flash-Lite |
+|---|---|---|---|
+| Right | 113 (84%) | 122 (90%) | 126 (93%) |
+| Partly | 14 | 7 | 3 |
+| Wrong | 8 | 6 | 6 |
+| Questions right in all 3 seeds | 34 of 45 | 38 of 45 | 39 of 45 |
+| Median time per answer, waits included | 18.7 s | 7.3 s | 11.4 s |
+| Model steps | 404 | 370 | 383 |
+
+- The Gemini verdicts are drafts until the user confirms them, except the ones the code found (3 on 3.1, 4 on 3.5).
+  November's are confirmed.
+- This doesn't compare the models alone. Since November the agent's code and example bank have changed, and examples are
+  found with gemini-embedding-001 (threshold 0.82) instead of nomic.
+- The two Gemini runs share their code and examples. Four answers of 135 is too small a gap to call one model better.
+
+**What went wrong.**
+- **q44** (how often Ahmet finished second to Godly in 2026: 3): 3.1 is wrong in 3 of 3 runs and 3.5 in 2 of 3. Qwen had
+  it right each time. Four of the five wrong answers count sets between the two players (5) instead of events. The
+  fifth counts the sets Ahmet won (1).
+- **q32** (vem's prize money at Max Mode 2025): 3 of 3 on 3.1 and 2 of 3 on 3.5 never look the event up. What they say is
+  right, and they're marked wrong as November's was. Counted as right, the scores are 114, 125 and 128.
+- **q23** (Kingdom | Godly against Impala): 3.5 reads the name as two players in 2 of 3 runs. It still gives the right
+  record, and adds one for a different player, Kingdom.
+- **q36** (Raydish's community wins): in one 3.5 run the first draft rightly said that community tournaments aren't in
+  the data. The no-tool check sent it back, and the answer after it gives only the official wins.
+- **Partly right:** q41 (3 runs) reads as if gdsandstorm won 2021's regional championship too. q45 (2 runs, 3.1) says
+  Raydish earned more, though Impala's figure is missing. q04, q12, q31 and q42 have one run each.
+
+**Not covered.** eval-v1 has no set records, and no question asks about DQs, so neither run tests the changes of
+2026-12-26 and 2026-12-27 to 0-2 records and DQs.
+
+**Decided.** Nothing yet. q44 is the one clear regression from November.
+
 ## 2026-12-27: a "didn't DQ" needs `player_results`
 
 **What prompted it.** In the entry below, every wrong answer on DQs at one event came without a `player_results` call.
