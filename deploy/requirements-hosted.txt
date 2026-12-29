@@ -1,8 +1,10 @@
-# The hosted server's packages only (the agent's core is standard library): its web server, the MCP server, and the
-# cards' rendering.
+# The hosted server's packages only (the agent's core is standard library): its web server, the MCP server, the cards'
+# rendering, and the Discord bot (its signatures and its requests).
 fastapi
 uvicorn
 mcp>=1.30,<2  # 2.x changed the low-level server API that mcp_server.py uses (tested on 1.30)
 playwright
 pillow
+cryptography
+httpx
 tzdata  # the model pool counts days in Pacific time (pool.py), and a slim image may have no time zones

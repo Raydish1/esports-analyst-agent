@@ -20,6 +20,7 @@ Routes:
     GET  /api/jobs/{id}/poll?after=N            the same events as JSON, waiting up to POLL_WAIT s for one: for a
                                                 tunnel that holds streams back (a Cloudflare quick tunnel does)
 With DEV_PASSWORD set, also the owner's private page of every question asked, at /dev (devpage.py).
+With --public and DISCORD_PUBLIC_KEY set, also the Discord bot's POST /discord/interactions (discord_bot.py).
 """
 
 import argparse
@@ -43,6 +44,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 import devpage  # noqa: E402
+import discord_bot  # noqa: E402
 import figures  # noqa: E402
 import react  # noqa: E402
 from platform_clients import load_env  # noqa: E402  in ingest/, which react puts on the path
@@ -108,11 +110,12 @@ class Limiter:
 
 
 def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, earnings=True, preview=False, cards=None,
-               public=False, mcp=None, dev=None):
+               public=False, mcp=None, dev=None, discord=None):
     """The app around one source of models (runner.Replay or runner.Live) and one shared runner.ProgressTools.
     public: the page is open to anyone (a tunnel): each visitor's questions are limited (Limiter), and cards show only
     the Stats API's earnings. mcp: an MCP server app (mcp_server.py) mounted at /mcp. dev: the password that turns on the
-    owner's page at /dev (devpage.py), and the folder of transcripts it reads.
+    owner's page at /dev (devpage.py), and the folder of transcripts it reads. discord: discord_bot.Bot's settings
+    besides the worker, which turn on the Discord bot (discord_bot.settings).
     earnings: whether stat cards show career earnings. preview: serve GET /api/preview/lifetime/{player_id}, a card
     without a question, for rendering and comparing cards (app/dev/compare_card.py); off unless asked for."""
     cards = cards or figures.Cards(tools, earnings=earnings, sources=("Stats API",) if public else None)
@@ -276,6 +279,8 @@ def create_app(source, tools, worker=None, examples=EXAMPLES, static=STATIC, ear
 
     if dev:
         devpage.add(app, dev["folder"], dev["password"], static, Limiter(devpage.WRONG_GUESSES))
+    if discord:
+        discord_bot.add(app, discord_bot.Bot(worker=worker, **discord))
     if asgi is not None:
         app.mount("/mcp", asgi)
     if static.exists():
@@ -482,13 +487,16 @@ def main(argv=None):
         threading.Thread(target=templates.all_runs, args=(path,), daemon=True).start()
     import uvicorn
     mcp = None
+    discord = discord_bot.settings(os.environ) if args.public else None  # anyone can ask it: never a paid model
     if args.mcp:
         import mcp_server
-        mcp = mcp_server.build(path, mcp_server.Renderer(f"http://127.0.0.1:{args.port}"),
-                               earnings_sources=("Stats API",) if args.public else None)
+        renderer = mcp_server.Renderer(f"http://127.0.0.1:{args.port}")
+        mcp = mcp_server.build(path, renderer, earnings_sources=("Stats API",) if args.public else None)
+        if discord:
+            discord["renderer"] = renderer  # one browser draws both's cards: the hosted machine has 1 GB
         print("MCP server at /mcp.")
     uvicorn.run(create_app(source, tools, earnings=earnings, preview=args.preview, public=args.public, mcp=mcp,
-                           dev=dev_access(os.environ.get("DEV_PASSWORD"))),
+                           dev=dev_access(os.environ.get("DEV_PASSWORD")), discord=discord),
                 host=args.host, port=args.port)
 
 
