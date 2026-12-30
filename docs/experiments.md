@@ -2,6 +2,23 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-30: chains of wins between two players
+
+**What prompted it.** Five questions on the live site in one hour asked how many "match win degrees" a player is from
+another, or from someone who has beaten another. One count was wrong (a loss was used as a link), and two answers had the
+right count with an invented chain. One of those named three players by other players' names.
+
+**The causes.** No tool finds a chain, so the model wrote joins of `v_sets_1v1` with itself. Three queries in each of the
+two worst turns ran into the 30-second stop, and the answer came on the last step with nothing to rest on.
+
+**What changed.** `win_chain(player_id, target_id, year, since, until, event, region)`: the shortest chains of 1v1 wins from
+one player to the other, a row per win, each with its own event, date and score. The search goes out from both ends and
+reads only the players it reaches. The notes give both counts: to the target, and to someone who has beaten them. It isn't
+offered on eval-v1, so that prompt and those tools are unchanged.
+
+**Offline.** On the live build, 7 pairs took 0.1 to 3.2 seconds. The counts match a search of every set written
+separately: Hexeract to gdsandstorm is 3, buko pandan to gdsandstorm is 2 through the same 7 players.
+
 ## 2026-12-29: the last set at each event, and card titles that name their filters
 
 **What prompted it.** Two answers on Discord, reported by the user. "what are all of raydish's last sets for the tournament

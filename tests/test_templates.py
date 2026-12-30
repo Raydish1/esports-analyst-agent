@@ -869,6 +869,46 @@ class NoRoundsTest(unittest.TestCase):
             self.assertNotIn("losers_runs", system)
 
 
+class WinChainTest(Fixture):
+    def test_the_shortest_chain_of_wins_with_each_wins_own_set(self):
+        out = self.call("win_chain", player_id=A, target_id=C)  # A beat B at the Cup and the League, B beat C at the Cup
+        self.assertEqual([r[1:8] + r[9:] for r in self.rows(out, "the shortest chains")],
+                         [[1, "A", A, "B", B, 3, "Cup", "3-0"], [2, "B", B, "C", C, 1, "Cup", "2-0"]])
+        self.assertIn("A is 2 wins away from C", out["notes"][0])
+        self.assertIn("So A is 1 win away from someone who has beaten C", out["notes"][0])
+
+    def test_a_loss_is_never_a_link(self):
+        out = self.call("win_chain", player_id=C, target_id=B)  # C lost to B, but beat A, who beat B
+        self.assertEqual([(r[2], r[4]) for r in self.rows(out, "the shortest chains")], [("C", "A"), ("A", "B")])
+        none = self.call("win_chain", player_id=D, target_id=A)  # D never won a 1v1 set
+        self.assertEqual(none["tables"], [])
+        self.assertIn("No chain of 1v1 wins leads from D to A", none["notes"][0])
+
+    def test_a_direct_win_and_a_narrowed_chain(self):
+        self.assertIn("A has beaten B directly", self.call("win_chain", player_id=A, target_id=B)["notes"][0])
+        self.assertIn("No chain", self.call("win_chain", player_id=C, target_id=B, event="the cup")["notes"][-1])
+        self.assertIn("are both A", self.call("win_chain", player_id=A, target_id=A2)["error"])
+
+    def test_a_long_chain_joins_the_searches_from_both_ends_and_counts_every_chain_as_short(self):
+        wins = {1: {2, 3}, 2: {4}, 3: {4, 9}, 4: {5}, 5: {6}, 9: {8}, 7: {6}}
+
+        def beaten(_query, players, _within, back=False):
+            found = {}
+            for a, others in wins.items():
+                for b in others:
+                    one, other = (b, a) if back else (a, b)
+                    if one in players:
+                        found.setdefault(one, set()).add(other)
+            return found
+        with patch.object(templates, "beaten", beaten):
+            self.assertEqual(templates.shortest_chains(None, 1, 6, ""), [[1, 2, 4, 5, 6], [1, 3, 4, 5, 6]])
+            self.assertEqual(templates.shortest_chains(None, 6, 1, ""), [])
+
+    def test_it_is_offered_only_past_eval_v1(self):
+        self.assertTrue(templates.TEMPLATES["win_chain"].needs_records)
+        self.assertIn("win_chain", react.prompt(self.path, 8))
+
+
 class DominantWinsTest(Fixture):
     def test_wins_by_the_dominance_rule_and_the_flawless_ones(self):
         rows = self.rows(self.call("dominant_wins", top=10), "official wins, the most dominant first")  # audit a35

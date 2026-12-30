@@ -58,7 +58,7 @@ BY_WORDS = {"wins": {"wins", "win", "titles", "title"}, "medals": {"medals", "me
 # 512ths", an answer named five players with one each, when the place is 513th (live, 2026-12-26)
 USUAL_PLACES = sorted({1, 2, 3, 4} | {n * 2 ** k + 1 for n in (2, 3) for k in range(1, 12)})
 RANKED_AT_MOST = 30  # rows of a ranking listed; a tie group past them is counted instead
-PLAYER_ARGUMENTS = ("player_id", "opponent_id", "partner_id", "opponent_partner_id")  # the arguments that take a player, which person() reads
+PLAYER_ARGUMENTS = ("player_id", "opponent_id", "partner_id", "opponent_partner_id", "target_id")  # the arguments that take a player, which person() reads
 # An event name that says only the mode, which a list of 1v1 sets leaves out (set_event): 'Brawlhalla Championship
 # 1v1', 'Brawlhalla Singles (1v1)', '1v1'. 'World Championship 1v1' says more, and stays
 GENERIC_EVENT = re.compile(r"(?:brawlhalla\s*)?(?:championship\s*)?(?:singles|1v1)?\s*(?:\(1v1\))?", re.I)
@@ -1413,6 +1413,109 @@ def player_sets(query, tools, player_id, result=None, mode="1v1", year=None, sin
                        query.ran, player={"player_id": player, "name": name}, event=narrow.found and narrow.found.about)
 
 
+# win_chain
+
+CHAIN_ROWS = 24  # links of win_chain's chains listed: more chains of the same length are counted instead
+CHAINS_READ = 2000  # chains compared to choose the ones listed
+
+
+def beaten(query, players, within, back=False):
+    """{player: the players they beat in a 1v1 set}, or with back the players who beat them, for a set of players."""
+    me, them = ("loser_id", "winner_id") if back else ("winner_id", "loser_id")
+    out = {}
+    for one, other in query.rows(f"SELECT DISTINCT s.{me}, s.{them} FROM v_sets_1v1 s WHERE s.{me} IN"
+                                 f" ({', '.join(map(str, sorted(players)))}){within}"):
+        if one != other:
+            out.setdefault(one, set()).add(other)
+    return out
+
+
+def shortest_chains(query, start, goal, within):
+    """Every shortest chain of 1v1 wins from start to goal, as lists of players each of whom beat the next, at most
+    CHAINS_READ of them; [] when no chain joins them. The search goes out from both ends, the smaller one first, and reads only the players it
+    reaches: all 208,000 sets take 12 s."""
+    ahead, behind = [{start}], [{goal}]  # the players each step reaches from start, and from goal
+    after, seen = {}, ({start}, {goal})  # after: {player: the players they beat on the way}
+    while not ahead[-1] & behind[-1]:
+        back = len(behind[-1]) < len(ahead[-1])
+        levels, known = (behind, seen[1]) if back else (ahead, seen[0])
+        reached = set()
+        for one, others in beaten(query, levels[-1], within, back).items():
+            new = others - known
+            reached |= new
+            for other in new:
+                winner, loser = (other, one) if back else (one, other)
+                after.setdefault(winner, set()).add(loser)
+        if not reached:
+            return []
+        known |= reached
+        levels.append(reached)
+    layers = [*ahead[:-1], ahead[-1] & behind[-1], *behind[-2::-1]]
+    reaches = [layers[-1]]  # the players of each layer who lead to goal, so no dead end is followed
+    for layer in layers[-2::-1]:
+        reaches.insert(0, {p for p in layer if after.get(p, set()) & reaches[0]})
+    chains = [[start]]
+    for layer in reaches[1:]:
+        chains = [[*chain, p] for chain in chains for p in sorted(after.get(chain[-1], set()) & layer)][:CHAINS_READ]
+    return chains
+
+
+def win_chain(query, tools, player_id, target_id, year=None, since=None, until=None, event=None, region=None):
+    """The fewest 1v1 wins that lead from one player to another, each player having beaten the next. Live, "how many
+    match win degrees is blueguys away from sandstorm" ran into 30 s queries and ended with invented names, and
+    another answer counted a loss as a link (2026-12-30)."""
+    player, name, given = person(tools, player_id)
+    target, other, given_target = person(tools, target_id, "target_id")
+    if player == target:
+        raise Refused(f"player_id and target_id are both {name}: pass the two players' player_ids")
+    narrow = narrowing(tools, year, since, until, event, region)
+    if narrow.found and not narrow.found.usable:
+        return unanswered("win_chain", narrow.found, query)
+    within = "".join(f" AND {c}" for c in narrow.where("s"))
+    chains, names = shortest_chains(query, player, target, within), tools.resolver.names
+    notes = ((narrow.found.notes + status_notes(query, narrow.found.events)) if narrow.found else []) + narrow.notes
+    notes += [n for n in (merged(given, player, name), merged(given_target, target, other)) if n]
+    about = {"player": {"player_id": player, "name": name}, "target": {"player_id": target, "name": other},
+             "event": narrow.found and narrow.found.about}
+    scope = ", ".join([SETS_SCOPE, *narrow.said])
+    if not chains:
+        notes.append(f"No chain of 1v1 wins leads from {name} to {other} here: say so.")
+        return observation("win_chain", scope, notes, [], query.ran, **about)
+    wins = len(chains[0]) - 1
+    links = sorted({link for chain in chains for link in zip(chain, chain[1:])})
+    sets = {}
+    for i in range(0, len(links), 200):
+        pairs = " OR ".join(f"(s.winner_id = {a} AND s.loser_id = {b})" for a, b in links[i:i + 200])
+        for a, b, *r in query.rows("SELECT s.winner_id, s.loser_id, s.tournament_name, s.event_name, s.start_date,"
+                                   f" s.winner_games, s.loser_games FROM v_sets_1v1 s WHERE ({pairs}){within}"
+                                   " ORDER BY s.start_date, s.start_time, s.match_id"):
+            sets.setdefault((a, b), []).append(r)
+    chains.sort(key=lambda c: (-min(len(sets[link]) for link in zip(c, c[1:])),
+                               [str(names.get(p) or p).casefold() for p in c]))
+    listed = chains[:max(1, CHAIN_ROWS // wins)]
+    rows = []
+    for i, chain in enumerate(listed, 1):
+        for step, link in enumerate(zip(chain, chain[1:]), 1):
+            tournament, its_event, date, won, lost = sets[link][-1]
+            rows.append([i, step, names.get(link[0]), link[0], names.get(link[1]), link[1], len(sets[link]),
+                         set_event(tournament, its_event), date, None if won is None else f"{won}-{lost}"])
+    notes.append(f"{name} is {wins} win{'' if wins == 1 else 's'} away from {other}: the shortest chain, each player in it"
+                 " having beaten the next in a 1v1 set. A loss is never a link."
+                 + (f" So {name} is {wins - 1} win{'' if wins == 2 else 's'} away from someone who has beaten {other}."
+                    if wins > 1 else f" {name} has beaten {other} directly."))
+    count = f"{len(chains)}{' or more' if len(chains) == CHAINS_READ else ''}"
+    if len(chains) > 1:
+        notes.append(f"{count} different chains are this short" + (f": {len(listed)} are listed, those whose links were"
+                     " won the most often first" if len(listed) < len(chains) else "") + ". One is enough for an answer,"
+                     " unless the question asks for all.")
+    notes.append("Each row is one win of its chain, with the latest set the winner won against that player: its event, date"
+                 " and score. sets_won is how many they have won against them. Give a win its own row's event and score.")
+    return observation("win_chain", scope, notes, [
+        table(f"the shortest chains of wins from {name} to {other}, a win per row",
+              ["chain", "step", "winner", "winner_id", "beat", "beat_id", "sets_won", "latest_event", "date", "score"],
+              rows)], query.ran, **about)
+
+
 # win_streaks
 
 def streaks_of(results):
@@ -2434,4 +2537,21 @@ TEMPLATES = {t.name: t for t in (
          "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         ("record",), rank_records, needs_records=True),
+    Template(  # needs_records: not offered on eval-v1, whose tools stay as they were measured
+        "win_chain",
+        "The shortest chain of 1v1 wins from one player to another at official events: the player beat someone, who beat"
+        " someone, who beat the target, with each win's event, date and score. Use it for how many wins, match win degrees"
+        " or degrees of separation one player is from another, or whether a player has beaten someone who has beaten the"
+        " target. Only wins are links. For the distance to someone who has beaten the target, pass the target too: the"
+        " result says that count.",
+        {"player_id": {"type": "integer", "description": "the player the chain starts from: their player_id, from"
+                                                         " resolve_player"},
+         "target_id": {"type": "integer", "description": "the player the chain leads to: their player_id, from"
+                                                         " resolve_player"},
+         "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
+         "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
+         "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
+         "region": REGION,
+         "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
+        ("player_id", "target_id"), win_chain, needs_records=True),
 )}

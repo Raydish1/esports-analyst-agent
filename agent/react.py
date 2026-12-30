@@ -529,7 +529,9 @@ ROUNDS = {
 NO_RECORDS = {"records_choice": "", "records_view": ""}
 RECORDS = {
     "records_choice": ("\n  - who went 0-2 (or another set record) or finished last the most, or how often a player did:"
-                       " rank_records"),
+                       " rank_records"
+                       "\n  - how many wins (match win degrees) a player is from another, or whether they beat someone who beat"
+                       " them: win_chain"),
     "records_view": (
         "\n- v_set_records(player_id, event_id, competition_key, tournament_name, event_name, year, start_date, mode,"
         " sets_won, losses,\n  free_wins): one row per player per 1v1 or 2v2 tournament, with the sets they won and lost there."
