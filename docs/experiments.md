@@ -2,6 +2,26 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-30: a name that fails its check never reaches the user
+
+**What prompted it.** An answer on the live site gave three players the names of three others. The pairing check and the
+answer check both caught it, and it was sent anyway ("kept: no steps left"), because it came on the 8th and last step.
+
+**The question of more steps.** Of that hour's 57 questions, 25 took 3 steps and 7 took 4. Five used all 8, and two of those
+were right. The other three spent their steps on queries that failed or timed out, which `win_chain` and
+`notable_wins` now replace. So the limit stays at 8.
+
+**What changed.**
+- A name or a player ID that fails its check on the last step gets one step more, once a question.
+- If it still fails, the claim with it is left out, as the number check does. A name written beside a returned ID that
+  isn't its own becomes that ID's name, when no tool returned the player named.
+- When results give players by ID alone, the check's message now gives the data's names for them. It used to tell the
+  model to look them up, which the last step doesn't allow.
+- A word that is no player's name where it stands ("did", "yes", "SteelSeries") still stays in the answer.
+
+**Offline.** Of 2,672 recorded answers, 11 had been sent with a name that failed. The new rule cuts three: the one above, "Lucky"
+for Zivai, and an invented "Kappa". The other 8 were ordinary words, and they stay.
+
 ## 2026-12-30: a player's notable wins
 
 **What prompted it.** Six questions in the same hour asked for a player's notable or best wins. One answer gave a player 214

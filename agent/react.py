@@ -38,6 +38,7 @@ a summary without the thinking to eval/results/<run>-react-prototype.json.
 
 import argparse
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -356,8 +357,8 @@ CHECK = ("Before this answer is final: it {what}, which no tool returned in this
          " the tools return. If it isn't meant as a player, reply with the same answer again.")
 # The answer check's hint when the results in view give player_ids without their names (Shown.nameless): in the check
 # run of 2026-11-22, three answers named the teams of a query's four player_ids with names no tool returned
-NAMELESS = (" If a result gives players as player_ids without their names, look the names up with run_sql (SELECT"
-            " player_id, name FROM players WHERE player_id IN (...)), and name the players by them.")
+NAMELESS = " Some results give players by player_id alone. The data's names for them: {names}. Name them so."
+NAMES_GIVEN = 30  # at most this many names in that hint
 PAIRING = ("Before this answer is final: it pairs {pairs}. A player_id belongs to one player: if the name is the player"
            " meant, use the player_id resolve_player gives for them, and query again if a query used the other one; if"
            " the player_id is, name them by its name.")
@@ -435,7 +436,7 @@ REVERSED = ("written the other way round. Write each record from the side of the
 MISATTRIBUTED = ("though the results in view hold each only for another player or mode than its sentence is about."
                  " Take each figure from the row for the player and the mode its sentence names: the cards and the"
                  " templates give each mode a row of its own, and both modes together another.")
-NUMBERISH = re.compile(r"\d+(?:st|nd|rd|th|s|v\d+)?")  # numbers, ordinals and formats, normalized: 7th, 2v2, 1990s
+NUMBERISH = re.compile(r"\d+(?:(?:st|nd|rd|th)s?|s|v\d+)?")  # numbers, ordinals and formats, normalized: 7th, 2nds, 2v2, 1990s
 # Words an answer writes that are some player's name but never name one there (plainly_named)
 NOT_NAMES = {"january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
              "november", "december", "gold", "golds", "silver", "silvers", "bronze", "bronzes"}
@@ -923,6 +924,31 @@ class Shown:
                 out.append(Claim("player", name, m.start(), m.end(), (name,)))
         return out
 
+    def strangers(self, answer, names, ids, event_words):
+        """The names and player IDs that failed the answer check, as claims number_check.without can leave out of the final
+        text, each at every mention. A word isn't a player's name here when an event's name, a result in view or a returned
+        player's name has it ('SiB' of 'SiB | Wess'), or when it's in lower case and no player of note has it (mentions.player): on the recorded
+        runs, 8 of the 12 names the check kept were words such as 'did', 'yes' and 'SteelSeries' (2026-12-30)."""
+        out, said = [], stated(answer)
+        known = self.seen | {normalize(w) for pid in self.players for w in (self.resolver.names.get(pid) or "").split()}
+        for name in names:
+            word = normalize(name)
+            if (mentions.ordinary(word) or NUMBERISH.fullmatch(word) or word in event_words or word in NOT_NAMES
+                    or word in known or not (re.search(r"[A-Z\d_]", name) or mentions.player(self.resolver, name))):
+                continue
+            out += [Claim("player", name, *m.span(), (name,))
+                    for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", said)]
+        for pid in ids:
+            out += [Claim("player", str(pid), *m.span(), (str(pid),)) for m in re.finditer(rf"(?<!\d){pid}(?!\d)", said)]
+        return out
+
+    def names_for(self, answer, nameless):
+        """The answer check's hint for results in view that give players by player_id alone (nameless): the names the data
+        has for them, those the answer cites first. With no step left to look them up, the model guessed them."""
+        cited = [pid for pid in cited_ids(answer) if pid in nameless]
+        first = list(dict.fromkeys(cited + nameless))[:NAMES_GIVEN]
+        return NAMELESS.format(names=listed([f"{pid} is {self.resolver.names[pid]}" for pid in first]))
+
     def nameless(self):
         """The players the results in view return by player_id alone: no result in view writes their name. A query
         grouping v_match_results returns teams so, unless it joins players. Only IDs of NAMELESS_LEAST or more count:
@@ -1060,6 +1086,29 @@ def correct_names(answer, resolved, resolver, in_view=frozenset()):
 
     answer = LONE_ID.sub(alone, answer)
     return answer, collapsed(swaps), pairings
+
+
+def settled_pairings(answer, pairings, returned):
+    """An answer whose name and player_id still belong to two players after the pairing check, settled by what the tools
+    returned (canonical IDs), and the claims to leave out: when they returned the ID's player and not the name's, the name
+    becomes the ID's; otherwise nothing says which one was meant, and the claim goes. Live, on the last step,
+    'Phazon (ID: 118094)' was experiencedoa, whose ID a query had returned (2026-12-30)."""
+    swaps, unsettled = [], []
+    for p in pairings:
+        same = [q for q in pairings if q["name"] == p["name"]]
+        if p["player_id"] in returned and p["name_is"] not in returned:
+            name = rf"(?<!\w){re.escape(p['name'])}"
+            if len(same) == 1:  # the name means this ID's player wherever the answer writes it
+                answer = re.sub(rf"{name}(?!\w)", lambda m: p["belongs_to"], answer)
+            else:
+                answer = re.sub(name + AFTER_NAME, lambda m: p["belongs_to"] if int(m[1]) == p["player_id"] else m[0], answer)
+            swaps.append({"kind": "the name for a player ID", "from": p["name"], "to": p["belongs_to"],
+                          "player_id": p["player_id"]})
+        else:
+            unsettled.append(p)
+    claims = [Claim("player", p["name"], *m.span(), (p["name"],)) for p in unsettled
+              for m in re.finditer(rf"(?<!\w){re.escape(p['name'])}{AFTER_NAME}", answer) if int(m[1]) == p["player_id"]]
+    return answer, swaps, claims
 
 
 def one_edit(a, b):
@@ -1557,10 +1606,12 @@ class Conversation:
           the final text has its unsupported players replaced as numbers are, and if no fact is left, it's
           NOT_LOOKED_UP;
         - the pairing check: an answer pairing a name with another player's player_id, when resolve_player decides
-          the name as someone else (correct_names' pairings), goes back once if a step is left, and is never renamed
-          (decided 2026-11-19);
-        - the answer check: an answer naming players, or citing player IDs, that no tool returned goes back once, if a
-          step is left;
+          the name as someone else (correct_names' pairings), goes back once. If it's still there, what the tools
+          returned settles it, or the claim is left out (settled_pairings);
+        - the answer check: an answer naming players, or citing player IDs, that no tool returned goes back once. If
+          they're still there, the claims with them are left out (Shown.strangers). For this check and the pairing
+          check, a failure on the last step gets one step more, so an answer always has the chance to be put right
+          (decided 2026-12-30: until then, one with three wrong names was sent because no step was left);
         - the number check: an answer stating a number no tool result holds (number_check.py) goes back once, if a
           step is left.
         The answer that comes back counts either way, but whatever text is final has each claim holding a number no
@@ -1606,7 +1657,8 @@ class Conversation:
         # the question's scope words, from what the user wrote, or from the question a choice from suggestions answers
         wanted = scope.scope(question if settled and settled.chosen else said or question, self.tools.events)
         rescoped = set()  # the calls the scope check refused, which run when the model makes them again unchanged
-        for number in range(1, max_steps + 1):
+        repaired = False  # whether a failed name check on the last step was given a step more
+        for number in itertools.count(1):
             begun = time.monotonic()
             try:
                 reply, uncalled = self.chat(self.messages, tools=self.tools.offered, **self.model), []
@@ -1772,6 +1824,12 @@ class Conversation:
                                              else "replaced: no steps left"}
                 if strict and outcome == "answered":
                     trace["answered_after_failed_calls" if failed else "answered_without_tools"] = True
+                names, ids, nameless = self.unreturned(content, question) if outcome == "answered" else ({}, [], [])
+                failing = pairings and not paired or not checked and self.view.strangers(
+                    content, names, ids, self.tools.events.words)
+                if failing and number == max_steps and not repaired and not strict:
+                    repaired, max_steps = True, max_steps + 1
+                    log("  a name failed its check on the last step: one more step to put it right")
                 if pairings and not paired and not strict and number < max_steps:
                     paired, message = True, PAIRING.format(pairs=listed([paired_as(p) for p in pairings]))
                     if number == max_steps - 1:
@@ -1783,20 +1841,18 @@ class Conversation:
                     sent_back = (content, swaps, message)
                     self.finished(step)
                     continue
-                if pairings:
-                    step["pairing_check"] = {"pairs": pairings, "action": "kept as written: sent back once already"
-                                             if paired else "kept as written: no steps left"}
-                names = self.view.unreturned(content) if outcome == "answered" else {}
-                nameless = self.view.nameless() if outcome == "answered" else []
-                if nameless:  # a result gave players by player_id alone, so the players it names plainly are checked
-                    # too (2026-11-22): in the check run, three answers named a query's player_ids with names no tool gave
-                    for c in self.view.named_claims(content, question, self.tools.events.words):
-                        names.setdefault(c.text, sorted(self.tools.resolver.called(c.text))[:5])
-                ids = self.view.unreturned_ids(content) if outcome == "answered" else []
+                mispaired = []
+                if pairings:  # settled by what the tools returned, or left out
+                    content, renamed, mispaired = settled_pairings(content, pairings, self.view.returned_now
+                                                                   | self.view.returned_before)
+                    swaps = collapsed(swaps + renamed)
+                    step["pairing_check"] = {"pairs": pairings, "action": ("left out" if mispaired else "renamed by the ID")
+                                             + (": sent back once already" if paired else ": no steps left")}
+                    names, ids, nameless = self.unreturned(content, question)
                 if (names or ids) and not checked and not strict and number < max_steps:
                     checked, message = True, CHECK.format(what=unreturned(names, ids))
                     if nameless:
-                        message += NAMELESS
+                        message += self.view.names_for(content, nameless)
                     if number == max_steps - 1:
                         message += " " + LAST_STEP
                     step["answer_check"] = {"names": names, "ids": ids, "action": "sent back", "message": message}
@@ -1807,8 +1863,9 @@ class Conversation:
                     self.finished(step)
                     continue
                 if names or ids:
-                    step["answer_check"] = {"names": names, "ids": ids, "action": "kept: sent back once already" if checked
-                                            else "kept: no steps left"}
+                    unnamed = self.view.strangers(content, names, ids, self.tools.events.words)
+                    step["answer_check"] = {"names": names, "ids": ids, "action": ("left out: " if unnamed else "kept: ")
+                                            + ("sent back once already" if checked else "no steps left")}
                 wrong = self.wrong(content, said or question, disputed, emptied) if outcome == "answered" else []
                 if wrong and not judged and not strict and number < max_steps:
                     judged, message = True, claimed_wrong(wrong)
@@ -1843,6 +1900,11 @@ class Conversation:
                     flagged = sorted({(c.kind, c.start, c.end): c for c in flagged + plain
                                       + self.view.player_claims(content, question)}.values(), key=lambda c: c.start)
                 flagged_texts = [c.text for c in flagged]
+                # the names that failed their checks for good, in the text as it is now
+                strange = self.view.strangers(content, names, ids, self.tools.events.words) if names or ids else []
+                strange += [Claim("player", c.text, *m.span(), c.value) for c in mispaired
+                            for m in re.finditer(rf"(?<!\w){re.escape(c.text)}{AFTER_NAME}", content)]
+                strange = [c for c in strange if (c.start, c.end) not in {(f.start, f.end) for f in flagged}]
                 if flagged and outcome == "answered" and not numbered and not strict and number < max_steps:
                     numbered, message = True, self.worded(numbers_message(flagged))
                     if number == max_steps - 1:
@@ -1855,12 +1917,13 @@ class Conversation:
                     self.finished(step)
                     continue
                 unconfirmed = []
-                if flagged or judgments:
-                    content, unconfirmed = without(content, sorted(flagged + judgments, key=lambda c: c.start))
+                if flagged or judgments or strange:
+                    content, unconfirmed = without(content, sorted(flagged + judgments + strange, key=lambda c: c.start))
                     why = (lacked if strict else "sent back once already" if numbered
                            else "no steps left" if outcome == "answered" else "not an answer")
                     record = ({"numbers": flagged_texts, "action": f"replaced: {why}"} if flagged
-                              else step["claim_check"])  # judgments alone: the claim check left them out
+                              else step["claim_check"] if judgments  # alone: the claim check left them out
+                              else step["pairing_check" if mispaired else "answer_check"])
                     record["replaced"] = unconfirmed
                     if flagged:
                         step["number_check"] = record
@@ -1869,7 +1932,7 @@ class Conversation:
                         record["action"] += "; no fact left, so the whole answer"
                     elif not restates(unconfirmed, content):  # what's left out says nothing the answer doesn't
                         content = f"{content}\n\n{left_out(unconfirmed)}"
-                    log(f"  {listed(flagged_texts + [c.text for c in judgments])} left out, since no tool result in"
+                    log(f"  {listed(list(dict.fromkeys(flagged_texts + [c.text for c in judgments + strange])))} left out, since no tool result in"
                         " view holds them or says so")
                 drafted = any(isinstance(v, dict) and v.get("action") == "sent back" for s in trace["steps"]
                               for v in s.values())
@@ -1956,6 +2019,15 @@ class Conversation:
         trace["output_tokens"] = sum(s["output_tokens"] or 0 for s in trace["steps"])
         trace["largest_context"] = max(((s["prompt_tokens"] or 0) + (s["output_tokens"] or 0) for s in trace["steps"]), default=0)
         return trace
+
+    def unreturned(self, answer, question):
+        """What an answer names that no tool returned, for the answer check: ({name: player IDs}, [player IDs]), and the
+        players the results in view give by player_id alone. After such a result, the names written plainly are checked
+        too (2026-11-22): in the check run, three answers named a query's player_ids with names no tool gave."""
+        names, nameless = self.view.unreturned(answer), self.view.nameless()
+        for c in self.view.named_claims(answer, question, self.tools.events.words) if nameless else ():
+            names.setdefault(c.text, sorted(self.tools.resolver.called(c.text))[:5])
+        return names, self.view.unreturned_ids(answer), nameless
 
     def wrong(self, answer, question, disputed, emptied=False):
         """What an answer claims that no tool does (claim_check.py): its referrals, placeholders and characterizations;

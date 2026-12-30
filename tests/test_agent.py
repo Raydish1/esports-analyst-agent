@@ -687,13 +687,14 @@ class LoopTest(Fixture):
 
     def test_an_answer_naming_a_player_no_tool_returned_goes_back_once(self):
         ask = Scripted(reply(calls=[("resolve_player", {"name": "marckiemoo"})]),
-                       reply("**tike36** has the best record against Marckiem00."), reply("**tike36** has it."))
+                       reply("**tike36** has the best record against Marckiem00."),
+                       reply("**tike36** has it. Marckiem00 is a player."))
         trace = react.run("Who has the best record against marckiemoo?", self.tools, ask=ask, log=lambda *_: None)
         first, second = trace["steps"][1]["answer_check"], trace["steps"][2]["answer_check"]
         self.assertEqual((first["names"], first["action"], second["action"]),
-                         ({"tike36": [14]}, "sent back", "kept: sent back once already"))
-        self.assertEqual((trace["outcome"], trace["answer"], trace["unreturned_names"], trace["steps_used"]),
-                         ("answered", "**tike36** has it.", {"tike36": [14]}, 3))
+                         ({"tike36": [14]}, "sent back", "left out: sent back once already"))
+        self.assertEqual((trace["outcome"], trace["unreturned_names"], trace["steps_used"]), ("answered", {"tike36": [14]}, 3))
+        self.assertNotIn("tike36", trace["answer"])  # never sent with a name that failed the check (2026-12-30)
         flagged, message = ask.sent[2][-2:]
         self.assertEqual((flagged["role"], flagged["content"]), ("assistant", "**tike36** has the best record against Marckiem00."))
         self.assertEqual(message["role"], "user")
@@ -745,10 +746,19 @@ class LoopTest(Fixture):
                       check["message"])
         self.assertEqual(trace["answer"], "**Raydish** has 6 official results.")  # the ID, unasked, taken out
         self.assertEqual(trace["steps"][-1]["ids_removed"], [11])
-        trace = react.run("how many results has raydish?", self.tools, ask=Scripted(lookups, reply(wrong)), max_steps=2,
-                          log=lambda *_: None)
-        self.assertEqual((trace["answer"], trace["name_swaps"], trace["steps"][1]["pairing_check"]["action"]),
-                         (wrong, [], "kept as written: no steps left"))
+        # still wrong after a step more: both players were returned, so nothing says which is meant, and the claim goes
+        trace = react.run("how many results has raydish?", self.tools, ask=Scripted(lookups, reply(wrong), reply(wrong)),
+                          max_steps=2, log=lambda *_: None)
+        self.assertEqual((trace["answer"], trace["steps_used"], trace["steps"][2]["pairing_check"]["action"]),
+                         (react.NOT_CONFIRMED, 3, "left out: sent back once already; no fact left, so the whole answer"))
+
+    def test_a_name_still_beside_another_players_returned_id_becomes_that_ids_name(self):  # live, 2026-12-30
+        lookup = reply(calls=[("run_sql", {"query": "SELECT 14 AS player_id, 3 AS wins"})])
+        wrong = "**Raydish** (ID: 14) has 3 wins. Raydish leads."  # only 14 was returned, and it's tike36
+        trace = react.run("who has the most wins?", self.tools, ask=Scripted(lookup, reply(wrong), reply(wrong)),
+                          max_steps=2, log=lambda *_: None)
+        self.assertEqual(trace["answer"], "**tike36** has 3 wins. tike36 leads.")
+        self.assertEqual(trace["steps"][2]["pairing_check"]["action"], "renamed by the ID: sent back once already")
 
     def test_a_player_named_only_by_an_id_a_result_in_view_holds_gets_their_name(self):
         ask = Scripted(reply(calls=[("run_sql", {"query": "SELECT 7 AS player_id, 1 AS placement"})]),
@@ -991,12 +1001,12 @@ class LoopTest(Fixture):
         self.assertEqual(trace["answer"], "Raydish has 4 wins in 2v2.")
 
     def test_a_reply_about_the_answer_sent_back_keeps_that_answer(self):
-        ask = Scripted(reply(calls=[("resolve_player", {"name": "raydish"})]), reply("**Raydish** and **tike36** won 6."),
+        ask = Scripted(reply(calls=[("resolve_player", {"name": "raydish"})]), reply("**Raydish** won, and **tike36** too."),
                        reply("The answer is correct: both are players."))
         trace = react.run("who won with raydish?", self.tools, ask=ask, log=lambda *_: None)
         self.assertEqual(trace["steps"][1]["answer_check"]["action"], "sent back")
-        self.assertEqual((trace["answer"], trace["steps"][2]["meta_reply"]["action"]),
-                         ("**Raydish** and **tike36** won 6.", "kept the answer it replied about"))
+        self.assertEqual((trace["steps"][2]["meta_reply"]["action"], trace["unconfirmed"][0]["claim"]),
+                         ("kept the answer it replied about", "**Raydish** won, and **tike36** too."))
 
     def test_a_reply_about_the_check_with_a_numbered_list_keeps_the_answer_and_never_reaches_the_user(self):
         live = ("The answer includes numbers like **7** from earlier examples, but no specific tools were called for this"
@@ -1147,7 +1157,7 @@ class LoopTest(Fixture):
         trace = react.run("which two teams have the most history in 2v2 sets", self.tools, ask=ask, log=lambda *_: None)
         sent = trace["steps"][1]["answer_check"]  # Raydish and Zivai are the IDs' players; the other two no tool gave
         self.assertEqual((sent["action"], sorted(sent["names"])), ("sent back", ["Cody Travis", "Dragon!"]))
-        self.assertTrue(sent["message"].endswith(react.NAMELESS))
+        self.assertIn("The data's names for them: 11 is Raydish, 19 is Zivai", sent["message"])
         self.assertNotIn("answer_check", trace["steps"][2])
         self.assertEqual(trace["answer"], right)
 
@@ -1283,11 +1293,27 @@ class LoopTest(Fixture):
         conversation.ask("How many results has megd?")
         self.assertEqual(conversation.ask("and now?")["unconfirmed"], [])
 
-    def test_a_flagged_answer_is_kept_on_the_last_step_and_a_send_back_before_it_says_so(self):
-        ask = Scripted(reply(calls=[("resolve_player", {"name": "marckiemoo"})]), reply("**tike36**."))
+    def test_a_name_no_tool_returned_gets_a_step_more_on_the_last_step_and_is_then_left_out(self):
+        lookup, said = reply(calls=[("resolve_player", {"name": "marckiemoo"})]), "Marckiem00 plays. **tike36** won it."
+        ask = Scripted(lookup, reply(said), reply("Marckiem00 plays."))
         trace = react.run("q", self.tools, ask=ask, max_steps=2, log=lambda *_: None)
-        self.assertEqual((trace["steps"][1]["answer_check"]["action"], trace["unreturned_names"]),
-                         ("kept: no steps left", {"tike36": [14]}))
+        self.assertEqual((trace["answer"], trace["steps_used"]), ("Marckiem00 plays.", 3))
+        self.assertIn(react.LAST_STEP, trace["steps"][1]["answer_check"]["message"])
+        trace = react.run("q", self.tools, ask=Scripted(lookup, reply(said), reply(said)), max_steps=2, log=lambda *_: None)
+        self.assertEqual((trace["steps"][2]["answer_check"]["action"], trace["unreturned_names"], trace["steps_used"]),
+                         ("left out: sent back once already", {"tike36": [14]}, 3))  # one step more, never two
+        self.assertNotIn("tike36", trace["answer"])
+        self.assertIn("I left out a statement", trace["answer"])
+
+    def test_a_word_that_failed_the_check_but_names_no_one_stays(self):  # 8 of 12 on the recorded runs
+        view = react.Shown(self.tools.resolver)
+        view.observe("run_sql", {"complete": True, "columns": ["x"], "rows": [["SteelSeries Cup"]], "row_count": 1})
+        names = {"did": [1], "SteelSeries": [1], "2nds": [1], "zero": [1], "tike36": [14]}
+        found = view.strangers("It did: two 2nds and zero wins at **SteelSeries**, and **tike36**.", names, [9], set())
+        self.assertEqual([c.text for c in found], ["tike36"])
+        self.assertEqual([c.text for c in view.strangers("Player ID 912345 won.", {}, [912345], set())], ["912345"])
+
+    def test_a_send_back_before_the_last_step_says_so(self):
         ask = Scripted(reply(calls=[("resolve_player", {"name": "marckiemoo"})]), reply("**tike36**."), reply("Marckiem00."))
         trace = react.run("q", self.tools, ask=ask, max_steps=3, log=lambda *_: None)
         self.assertIn(react.LAST_STEP, trace["steps"][1]["answer_check"]["message"])
