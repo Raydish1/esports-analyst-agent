@@ -236,6 +236,22 @@ class PossessiveTest(Fixture):
         self.assertIsNone(tools.possessive("abs"))  # too short to have an ending
         self.assertEqual(tools.possessive("megds"), "megd")
 
+    def test_a_name_the_question_types_with_an_s_is_looked_up_so_when_that_player_is_better_known(self):  # live, 2026-12-30
+        db = sqlite3.connect(self.path)
+        for pid, name, results in ((90, "Blueguys", 5), (91, "Blueguy", 1), (92, "Acno", 5), (93, "Acnos", 1)):
+            db.execute("INSERT INTO players VALUES (?, ?, ?)", (pid, name, pid))
+            db.execute("INSERT INTO player_aliases VALUES (?, ?, 'display_name', ?, NULL)", (name.casefold(), pid, name))
+            db.executemany("INSERT INTO v_results VALUES (?, '2024-01-01')", [(pid,)] * results)
+        db.commit()
+        db.close()
+        looked = lambda name, question: json.loads(react.run(  # noqa: E731
+            question, react.Tools(self.path), ask=Scripted(reply(calls=[("resolve_player", {"name": name})]), reply("Ok.")),
+            log=lambda *_: None)["steps"][0]["tool_calls"][0]["observation"])["candidates"][0]["player_id"]
+        self.assertEqual(looked("blueguy", "blueguys best teammate"), 90)
+        self.assertEqual(looked("blueguy", "blueguy's best teammate"), 91)  # an apostrophe says it's a possessive
+        self.assertEqual(looked("blueguy", "blueguy or blueguys"), 91)  # the question writes both
+        self.assertEqual(looked("acno", "acnos best placement"), 92)  # Acnos is hardly known
+
 
 class EventResolverTest(Fixture):
     def setUp(self):

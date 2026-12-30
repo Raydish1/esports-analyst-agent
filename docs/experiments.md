@@ -2,6 +2,17 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-30: a name that ends in "s"
+
+**What prompted it.** "blueguys best teammate" was answered about Fedora ron, whose former name is Blueguy.
+
+**The cause.** The model read "blueguys" as a possessive and called `resolve_player` with "blueguy". That name exists too, so
+the lookup was confident. The resolver itself tries the name as typed first, but it never saw it.
+
+**What changed.** When the question writes the name with an "s" the model dropped, the loop looks up the name as typed, if that's
+a player with more official results (`Resolver.as_typed`). The build has 634 pairs of names that differ only by a last "s" and
+belong to different players. In 176 of them the longer name has more results, and there the typed name now wins.
+
 ## 2026-12-30: a name that fails its check never reaches the user
 
 **What prompted it.** An answer on the live site gave three players the names of three others. The pairing check and the

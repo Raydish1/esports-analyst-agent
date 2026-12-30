@@ -1463,6 +1463,7 @@ class Conversation:
         self.earlier, self.previous, self.current = [], [], []  # older questions and answers; the last two in full
         self.view = Shown(tools.resolver, self.system["content"], json.dumps(tools.offered))
         self.view.standing.state(**prompt_facts(tools.path))
+        self.asked = ""  # the turn's question, without its notes
         self.context, self.chosen = settling.Context(), {}  # chosen: a spelling asked about -> (it, the player chosen)
         self.last = None  # the last trace ask() returned, which shown() adds to
         self.traces = []  # every trace ask() returned, oldest first: a recheck runs again the calls an answer rested on
@@ -1580,8 +1581,10 @@ class Conversation:
     def call(self, name, arguments):
         """A tool call's observation (Tools.call); but resolve_player on a spelling the user settled by choosing from
         suggestions returns the player chosen (settling.resolved)."""
-        observation = self.tools.call(name, arguments)
         value = parsed(arguments).get("name") if name == "resolve_player" else None
+        if isinstance(value, str):  # the name as the question types it, its last "s" included (Resolver.as_typed)
+            arguments = {**parsed(arguments), "name": self.tools.resolver.as_typed(value, self.asked)}
+        observation = self.tools.call(name, arguments)
         if isinstance(value, str) and normalize(value) in self.chosen:
             return settling.resolved(value, *self.chosen[normalize(value)])
         return observation
@@ -1632,6 +1635,7 @@ class Conversation:
                  "unreturned_ids": [], "answered_after_too_big": False, "answered_after_lookup_miss": False,
                  "answered_without_tools": False, "answered_after_failed_calls": False, "name_swaps": [],
                  "unconfirmed": []}
+        self.asked = mentions.unnoted(question)
         checked, too_big, log, max_steps = False, False, self.log, self.max_steps
         missing, missed = [], False  # the last empty result's text filters no row has, and whether that was sent back
         called, told = False, False  # whether this question called a tool, and whether the no-tool check sent one back

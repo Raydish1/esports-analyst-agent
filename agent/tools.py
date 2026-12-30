@@ -208,6 +208,20 @@ class Resolver:
         """Whether an alias is this name exactly, as normalized."""
         return bool({normalize(name), normalize_full(name)} - {""} & set(self.aliases))
 
+    def as_typed(self, name, question):
+        """The name with the "s" the question writes after it, when the model dropped the "s" as a possessive and the name
+        as typed is a better-known player's: "blueguys best teammate" was looked up as "blueguy", who has 10 official
+        results, not Blueguys, who has 113 (2026-12-30). Otherwise the name as given: in "acnos best placement", acno has
+        120 results and Acnos 2."""
+        typed = re.search(rf"(?<!\w){re.escape(name.strip())}s(?![\w'’])", question, re.I) if name.strip() else None
+        if (not typed or re.search(rf"(?<!\w){re.escape(name.strip())}(?!\w)", question, re.I) or not self.exact(typed[0])):
+            return name
+        if not self.exact(name):
+            return typed[0]
+        results = [max((c["official_results"] for c in self.resolve(n).get("candidates") or ()), default=0)
+                   for n in (typed[0], name)]
+        return typed[0] if results[0] > results[1] else name
+
     def written(self, name, found):
         """The one player of `found` whose name, or an alias as shown, is the name exactly as written (any case,
         spaces collapsed), when it's written with a mark the aliases' normalizing drops ('Dragon!', 'Frost | Dragon');
