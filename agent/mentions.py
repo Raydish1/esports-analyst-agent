@@ -79,6 +79,29 @@ def tokens(question):
     return [(w, normalize(w)) for w in WORD.findall(re.sub(r"['’]s\b", " ", unnoted(question)))]
 
 
+CLAN = re.compile(r"((?:[\w$!?'’-]+\s+){0,2})\bclans?\b((?:\s+[\w$!?'’-]+)?)", re.I)
+
+
+def clan_words(question):
+    """The normalized words of a clan's name in a question, 'gimmick' and 'clan' in "what is gimmick clan", or an empty
+    set. The data has no clans, so those words name nothing to look up: live, that question got three players whose names
+    start with "clan" (2026-12-30)."""
+    found = set()
+    for before, after in CLAN.findall(unnoted(question)):
+        near = [normalize(w) for w in WORD.findall(before)]
+        while near and near[-1] not in STOP:  # the words just before it, back to an ordinary one
+            found.add(near.pop())
+        found |= {w for w in (normalize(w) for w in WORD.findall(after)) if not found and w not in STOP}
+        found |= {"clan", "clans"}
+    return found
+
+
+def clan(name, question):
+    """Whether a name the model looks up is a clan's in the question (clan_words)."""
+    said = {normalize(w) for w in WORD.findall(name)} - {""}
+    return bool(said) and said <= clan_words(question)
+
+
 def ordinary(word):
     """Whether a normalized word names nothing to look up: a function or domain word, a format, a year or a bare
     number."""
@@ -88,7 +111,8 @@ def ordinary(word):
 def words(question):
     """(content words, years) of a question, each normalized as aliases are (names.normalize), in order, its notes
     left out (unnoted)."""
-    found = [t for _, t in tokens(question)]
+    clans = clan_words(question)
+    found = [t for _, t in tokens(question) if t not in clans]
     return (list(dict.fromkeys(t for t in found if not ordinary(t))),
             list(dict.fromkeys(t for t in found if YEAR.fullmatch(t))))
 

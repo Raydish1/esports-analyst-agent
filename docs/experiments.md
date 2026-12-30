@@ -2,6 +2,22 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-30: DQs left out of profiles, the best teammate, and clans
+
+**What prompted it.** Three smaller things in the same hour's questions:
+- The user asked that no-shows and DQs stay out of answers they don't affect, such as a general stat card.
+- "best teammate" was answered with the partner a player had entered the most events with.
+- "what is gimmick clan" got a list of three players whose names start with "clan".
+
+**The causes.** The notes of `player_results` told the model to state every no-show beside its placement. `team_results` lists
+partners by events together, and nothing said that isn't the best. Clans aren't in the data, and the word was looked up as a player.
+
+**What changed.**
+- The notes and the prompt now say to leave DQs and no-shows out, unless the question is about them or the answer names such a
+  placement. The columns that mark them stay.
+- With several partners, a note in `team_results` names the best teammate: the best finish, then wins, medals and top 8s.
+- A clan named in a question isn't looked up as a player, and the answer says the data doesn't record clans.
+
 ## 2026-12-30: a name that ends in "s"
 
 **What prompted it.** "blueguys best teammate" was answered about Fedora ron, whose former name is Blueguy.

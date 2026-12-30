@@ -61,7 +61,7 @@ Keep this file to about 100 lines: rules and decisions that the code doesn't sho
 - A DQ'd set is never a played set, whether the DQ came first or after playing (decided 2026-12-27). It's left out of everything built from sets, and counts only toward a player's DQ total.
 - A player DQ'd from a tournament if their last set there was a DQ they lost (decided 2026-12-27). The sets they played before it still count. No-shows are only part of that total.
 - "Went 0-2" means no played set won and two lost at a tournament; an opponent's DQ isn't a win (decided 2026-12-27, replacing the rule of 2026-12-26). "Finished last" is 0-2 without getting through a round by an opponent's DQ either. Crew battles are left out.
-- A no-show is a result where the player never played a set, only DQs or forfeits (`v_no_shows`). It keeps its placement, answers mark it, and "not counting DQs" leaves it out. A player disqualified after playing a set isn't one.
+- A no-show is a result where the player never played a set, only DQs or forfeits (`v_no_shows`). It keeps its placement, and "not counting DQs" leaves it out. An answer mentions DQs and no-shows only when the question is about them or it names such a placement, never in a general profile or stat card (decided 2026-12-30). A player disqualified after playing a set isn't one.
 - A set with a reported winner but no game score (259 start.gg sets, mostly 2017–2019) counts as a win and a loss (decided 2026-10-05). Unlike a forfeit, it was played. Its games are unknown, not zero:
   - game-based stats (games won or lost, game win rates, dominance) leave it out of the game counts;
   - the affected result is flagged: "includes sets with no recorded score";

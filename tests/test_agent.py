@@ -236,6 +236,18 @@ class PossessiveTest(Fixture):
         self.assertIsNone(tools.possessive("abs"))  # too short to have an ending
         self.assertEqual(tools.possessive("megds"), "megd")
 
+    def test_a_clan_is_nothing_to_look_up_and_no_player_is_offered_for_it(self):  # live, 2026-12-30
+        self.assertEqual(mentions.words("what is gimmick clan"), ([], []))
+        self.assertEqual(mentions.words("is raydish in the gimmick clan"), (["raydish"], []))
+        self.assertFalse(mentions.clan("raydish", "is raydish in the gimmick clan"))
+        self.assertFalse(mentions.clan("gimmick", "how good is gimmick"))
+        ask = Scripted(reply(calls=[("resolve_player", {"name": "clan"})]), reply("The data doesn't record clans."))
+        trace = react.run("what is gimmick clan", react.Tools(self.path), ask=ask, log=lambda *_: None)
+        self.assertEqual((trace["outcome"], trace["answer"]), ("answered", "The data doesn't record clans."))
+        self.assertIn("doesn't record clans", trace["steps"][0]["tool_calls"][0]["observation"])
+        ask = Scripted(reply("The data doesn't record clans."))  # and with no lookup at all
+        self.assertEqual(react.run("what is gimmick clan", react.Tools(self.path), ask=ask, log=lambda *_: None)["steps_used"], 1)
+
     def test_a_name_the_question_types_with_an_s_is_looked_up_so_when_that_player_is_better_known(self):  # live, 2026-12-30
         db = sqlite3.connect(self.path)
         for pid, name, results in ((90, "Blueguys", 5), (91, "Blueguy", 1), (92, "Acno", 5), (93, "Acnos", 1)):

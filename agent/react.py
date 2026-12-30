@@ -92,7 +92,7 @@ Choosing a tool
     from best, the results at the best placement, and the placement counts
   - one player's wins, medals, top 8s or placements alone, overall, in a year or at an event: player_results
   - did a player DQ (or get disqualified, or not show up) at an event, always, even after resolve_event: player_results
-  - two players as a team, or who a player has played with in 2v2: team_results
+  - two players as a team, who a player has played with in 2v2, or their best teammate: team_results
   - two players against each other: head_to_head
   - two 2v2 teams against each other ("X and Y vs Z and W"), with the four players' player_ids: team_head_to_head
   - the teams a duo faced most, or the duo's best records against teams: rank_pairs with player_id and partner_id
@@ -241,11 +241,14 @@ Counting rules (the views already apply the first four)
 - How often one player finished behind another (second to them, or below them) counts tournaments, not sets: join
   v_results to itself on event_id, one side for each player, and filter on each side's placement.
 - "What legend does X main" asks which character a player usually picks. The data doesn't record legends.
+- The data doesn't record clans either, so say so when asked about one, and offer no player in its place.
 - Every event in the data is official, whatever its name says. A name containing "Community", "Open" or similar
   doesn't make it a community event. Community tournaments aren't in the data.
 - A player who was DQ'd without playing a set (a no-show) still has a placement, often a low one. When a question leaves
   DQs out, leave those out: player_results with played_only=true, or "event_id NOT IN (SELECT event_id FROM v_no_shows
   WHERE player_id = X)".
+- Mention DQs and no-shows only when the question asks about them, or the answer rests on such a placement. A general
+  answer, such as a player's stats or profile, leaves them out.
 - A DQ'd set is never a played set: leave it out of every record, set count, win rate and streak.
 - The tournaments a player DQ'd from are those where their last set was a DQ they lost: the no-shows, and the ones they
   played at first. v_no_shows has only the no-shows, so its count is too low, and the views of sets hold no DQs. Number
@@ -405,6 +408,8 @@ def page_rows(summary):
     """The page's line as rows of evidence, each sentence or clause of it a row, so a record needs both its numbers in
     one clause. The conversation scorer counts the same rows (eval/conversations.py), so the two can't drift."""
     return re.split(r"(?<=[.;:])\s+", " ".join(str(summary).split()))
+NO_CLANS = ("The question names a clan, not a player. The data doesn't record clans or who is in them: say so, and don't"
+            " offer a player with a similar name.")
 NOT_CONFIRMED = "I couldn't confirm this from the data, so I won't guess."  # when leaving claims out leaves no fact
 FACT_KINDS = {"number", "word", "ordinal", "record", "date", "datetime", "month", "day", "time", "money", "percent"}
 TOO_BIG_ANSWER = ("Your last query's result was too large to show, so no rows reached you and an answer can't rest on"
@@ -1582,6 +1587,8 @@ class Conversation:
         """A tool call's observation (Tools.call); but resolve_player on a spelling the user settled by choosing from
         suggestions returns the player chosen (settling.resolved)."""
         value = parsed(arguments).get("name") if name == "resolve_player" else None
+        if isinstance(value, str) and mentions.clan(value, self.asked) and not self.tools.resolver.exact(value):
+            return {"name": value, "status": "not_found", "candidates": [], "note": NO_CLANS}
         if isinstance(value, str):  # the name as the question types it, its last "s" included (Resolver.as_typed)
             arguments = {**parsed(arguments), "name": self.tools.resolver.as_typed(value, self.asked)}
         observation = self.tools.call(name, arguments)

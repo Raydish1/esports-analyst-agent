@@ -745,6 +745,7 @@ class NoShowsTest(Fixture):
         tally = next(t for t in out["tables"] if t["what"].startswith("how many times"))
         self.assertEqual((tally["columns"][-1], tally["rows"][-1]), ("no_shows", ["1v1", 33, 1, 1]))
         self.assertTrue(any("1 no-show (DQs), where F was placed without playing a set" in n for n in out["notes"]))
+        self.assertIn(templates.ONLY_IF_ASKED, " ".join(out["notes"]))  # a general profile leaves them out (2026-12-30)
         for word in (True, "true"):
             played = self.call("player_results", player_id=F, mode="1v1", played_only=word)
             self.assertNotIn(33, [r[1] for r in self.rows(played, "how many times")])
@@ -1153,6 +1154,21 @@ class TeamResultsTest(Fixture):
         none = self.call("team_results", player_id=A, partner_id=C)
         self.assertEqual((none["notes"], none["tables"]), (["A and C have no official 2v2 results together."], []))
 
+    def test_the_best_teammate_is_named_by_best_finish_not_by_events(self):  # live, 2026-12-30
+        db = sqlite3.connect(self.path)
+        try:
+            db.execute("INSERT INTO teams VALUES (90, ?, ?)", (D, F))
+            db.executemany("INSERT INTO placements VALUES ('e2b', ?, 1, 90, 'startgg', 't')", [(D,), (F,)])
+            db.commit()
+            notes = " ".join(self.call("team_results", player_id=D)["notes"])  # C and D were 2nd at the Duos
+            self.assertIn("D's best teammate by results is F: a best finish of 1st, with 1 win, 1 medal and 1 top 8 in 1"
+                          " event.", notes)
+        finally:
+            db.execute("DELETE FROM placements WHERE event_id = 'e2b' AND placement = 1")
+            db.execute("DELETE FROM teams WHERE team_id = 90")
+            db.commit()
+            db.close()
+
     def test_without_a_partner_it_lists_every_partner_the_most_events_first(self):
         out = self.call("team_results", player_id=A)  # live, q06 counted joined rows: "Raydish (8,218 events)"
         self.assertEqual(self.rows(out, "A's 2v2 partners"), [["B", B, 2, 1, 2, 2, 1]])
@@ -1164,7 +1180,7 @@ class TeamResultsTest(Fixture):
         self.assertIn("player_id and partner_id are both A", self.call("team_results", player_id=A, partner_id=A2)["error"])
         self.assertIn("not a name: call resolve_player", self.call("team_results", player_id=A, partner_id="B")["error"])
         self.assertIn("team_results", [t["function"]["name"] for t in react.TOOLS])
-        self.assertIn("  - two players as a team, or who a player has played with in 2v2: team_results\n", react.SYSTEM)
+        self.assertIn("  - two players as a team, who a player has played with in 2v2, or their best teammate: team_results\n", react.SYSTEM)
         self.assertIn("  - a player's stats, record, profile or card: player_results with no top, every count in one call\n",
                       react.SYSTEM)
 

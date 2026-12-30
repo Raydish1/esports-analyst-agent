@@ -510,6 +510,9 @@ def yes_or_no(value, name):
 
 
 DQS_NAMED = 5
+# A general profile doesn't mention DQs (the user, 2026-12-30)
+ONLY_IF_ASKED = ("Leave DQs and no-shows out of the answer unless the question is about them, or the answer names one of"
+                 " those placements.")
 LAST_SETS_BUDGET = 3000  # tokens of last_sets' rows, the newest kept: its notes fit beside them in TOKEN_BUDGET
 
 
@@ -577,9 +580,8 @@ def player_results(query, tools, player_id, top=None, mode=None, year=None, even
         what = (f"{n} no-show{'' if one else 's'} (DQs), where {name} was placed without playing a set, every set being a DQ"
                 " or a forfeit")
         notes.append(f"Left out: {what}. Say so." if played_only else
-                     f"These include {what}: the no_shows column marks {'it' if one else 'them'}. Say so beside"
-                     f" {'that placement' if one else 'those placements'}. If the question leaves DQs out, call this again"
-                     " with played_only=true.")
+                     f"These include {what}: the no_shows column marks {'it' if one else 'them'}. {ONLY_IF_ASKED} If the"
+                     " question leaves DQs out, call this again with played_only=true.")
     elif played_only:
         notes.append(f"{name} has no no-shows (DQs) among these: they played at least a set at each, where the data has sets.")
     if left:
@@ -587,7 +589,7 @@ def player_results(query, tools, player_id, top=None, mode=None, year=None, even
         some = joined(named[-DQS_NAMED:]) + (f", the latest {DQS_NAMED} of them" if len(named) > DQS_NAMED else "")
         notes.append(f"{name} played at {some}, and was then DQ'd: their last set there was a DQ they lost. So they did DQ"
                      f" from {'that event' if len(left) == 1 else f'those {len(left)} events'}, though it isn't a no-show"
-                     " (the dqd_after_playing column).")
+                     f" (the dqd_after_playing column). {ONLY_IF_ASKED}")
     elif found and listed and not missed and all(ended.get(r[8]) == 0 for r in listed):
         notes.append(f"{name} didn't DQ from {'this event' if len(listed) == 1 else 'any of these events'}: their last set"
                      " there wasn't a DQ they lost.")
@@ -658,6 +660,16 @@ def team_results(query, tools, player_id, partner_id=None, mode=None, year=None,
         notes.append(f"{name} has {results} official 2v2 result{'' if results == 1 else 's'} with {len(partners)}"
                      f" partner{'' if len(partners) == 1 else 's'}{here}." if partners else
                      f"{name} has no official 2v2 results{here}.")
+        if len(partners) > 1:  # "best teammate" was answered with the most frequent one (2026-12-30)
+            order = lambda r: (r[6], -r[3], -r[4], -r[5], -r[2])  # noqa: E731  best finish, wins, medals, top 8s, events
+            best = min(map(order, partners))
+            top = joined([r[0] for r in partners if order(r) == best])
+            count = lambda n, what: f"{n} {what}{'' if n == 1 else 's'}"  # noqa: E731
+            notes.append(f"{name}'s best teammate by results is {top}: a best finish of {ordinal(best[0])}, with"
+                         f" {count(-best[1], 'win')}, {count(-best[2], 'medal')} and {count(-best[3], 'top 8')} in"
+                         f" {count(-best[4], 'event')}. For the best teammate, answer with that and say it's by best finish,"
+                         " then wins, medals and top 8s. The table's order is by events together, which only shows whom"
+                         " they played with the most.")
         return observation("team_results", scope, notes, [
             table(f"{name}'s 2v2 partners, the most events together first",
                   ["partner", "partner_id", "events", "wins", "medals", "top8s", "best"], partners, optional=True)
