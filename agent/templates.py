@@ -1355,20 +1355,9 @@ def upsets(query, tools, mode="1v1", top=5, player_id=None, year=None, since=Non
 
 # player_sets
 
-def player_sets(query, tools, player_id, result=None, mode="1v1", year=None, since=None, until=None, event=None,
-                region=None):
-    """One player's sets, from their side: each with its event, date, opponents, result and score, oldest first, and
-    how many they won and lost. Live, "who did zivai lose to at bcx 2023" had no tool: head_to_head was called
-    without an opponent (the 2026-11-21 audit, a39)."""
-    player, name, given = person(tools, player_id)
-    mode = one_mode(mode)
-    word = str(result or "").strip().casefold()
-    keep = {"": None, "all": None, "won": 1, "wins": 1, "win": 1, "lost": 0, "losses": 0, "loss": 0}.get(word, "?")
-    if keep == "?":
-        raise Refused(f"result is 'won' or 'lost', or left out for every set, not {result!r}")
-    narrow = narrowing(tools, year, since, until, event, region)
-    if narrow.found and not narrow.found.usable:
-        return unanswered("player_sets", narrow.found, query)
+def sets_of(query, tools, player, mode, narrow):
+    """A player's sets in one mode, from their side, oldest first: [event, date, opponents, opponent IDs (one, or a 2v2
+    team's list), won or lost, games won, games lost], and in 2v2 the partner."""
     names = tools.resolver.names
     if mode == "1v1":
         within = "".join(f" AND {c}" for c in narrow.where("s"))
@@ -1396,6 +1385,24 @@ def player_sets(query, tools, player_id, result=None, mode="1v1", year=None, sin
             rows.append([tools.events.events.get(event_id, {}).get("name", event_id), date,
                          " / ".join(str(names.get(p, p)) for p in others), others, "won" if won else "lost", gw, gl,
                          " / ".join(map(str, partners))])
+    return rows
+
+
+def player_sets(query, tools, player_id, result=None, mode="1v1", year=None, since=None, until=None, event=None,
+                region=None):
+    """One player's sets, from their side: each with its event, date, opponents, result and score, oldest first, and
+    how many they won and lost. Live, "who did zivai lose to at bcx 2023" had no tool: head_to_head was called
+    without an opponent (the 2026-11-21 audit, a39)."""
+    player, name, given = person(tools, player_id)
+    mode = one_mode(mode)
+    word = str(result or "").strip().casefold()
+    keep = {"": None, "all": None, "won": 1, "wins": 1, "win": 1, "lost": 0, "losses": 0, "loss": 0}.get(word, "?")
+    if keep == "?":
+        raise Refused(f"result is 'won' or 'lost', or left out for every set, not {result!r}")
+    narrow = narrowing(tools, year, since, until, event, region)
+    if narrow.found and not narrow.found.usable:
+        return unanswered("player_sets", narrow.found, query)
+    rows = sets_of(query, tools, player, mode, narrow)
     wins = sum(r[4] == "won" for r in rows)
     shown = [r for r in rows if keep is None or (r[4] == "won") == bool(keep)]
     notes = ((narrow.found.notes + status_notes(query, narrow.found.events)) if narrow.found else []) + narrow.notes
@@ -1411,6 +1418,62 @@ def player_sets(query, tools, player_id, result=None, mode="1v1", year=None, sin
                                      [[name, len(rows), wins, len(rows) - wins]]),
                                table(f"{name}'s {what}, oldest first", columns, shown, optional=True) if shown else None],
                        query.ran, player={"player_id": player, "name": name}, event=narrow.found and narrow.found.about)
+
+
+# notable_wins
+
+def notable_wins(query, tools, player_id, top=5, mode=None, year=None, since=None, until=None, event=None, region=None):
+    """The best players a player has beaten, 1v1 and 2v2 apart, by the opponent's own record. Live, a player's notable
+    wins were 1v1 alone, or the opponents beaten most often, and a join gave 214 wins over someone beaten twice
+    (2026-12-30)."""
+    player, name, given = person(tools, player_id)
+    top = whole(top, "top")
+    mode = None if mode is None else one_mode(mode)
+    narrow = narrowing(tools, year, since, until, event, region)
+    if narrow.found and not narrow.found.usable:
+        return unanswered("notable_wins", narrow.found, query)
+    modes, names = [mode] if mode else ["1v1", "2v2"], tools.resolver.names
+    sets = {m: sets_of(query, tools, player, m, narrow) for m in modes}
+    against = {m: {} for m in modes}  # {opponent: their sets against the player, oldest first}
+    for m in modes:
+        for row in sets[m]:
+            for opponent in row[3] if isinstance(row[3], list) else [row[3]]:
+                against[m].setdefault(opponent, []).append(row)
+    beat = {m: {o for o, rows in against[m].items() if any(r[4] == "won" for r in rows)} for m in modes}
+    ids = ", ".join(map(str, sorted(set().union(*beat.values())))) or "NULL"
+    record = {pid: rest for pid, *rest in query.rows(
+        "SELECT r.player_id, SUM(r.placement = 1), SUM(r.placement <= 3), SUM(r.placement <= 8), MIN(r.placement)"
+        f" FROM v_results r WHERE r.player_id IN ({ids}) GROUP BY r.player_id")}
+    notes = ((narrow.found.notes + status_notes(query, narrow.found.events)) if narrow.found else []) + narrow.notes
+    if given != player:
+        notes.append(merged(given, player, name))
+    notes.append("Notable means the opponent's own record: ranked by their official wins, then medals, then top 8s, all"
+                 " time, 1v1 and 2v2 together. Say so. sets_won and sets_lost are this player's against them in the"
+                 " table's mode, and the event, date and score are the latest set won.")
+    out = []
+    for m in modes:
+        rows = []
+        for o in beat[m]:
+            won = [r for r in against[m][o] if r[4] == "won"]
+            last = won[-1]
+            rows.append([names.get(o), o, *record.get(o, [0, 0, 0, None]), len(won), len(against[m][o]) - len(won),
+                         last[0], last[1], None if last[5] is None else f"{last[5]}-{last[6]}",
+                         *([last[2], last[7]] if m == "2v2" else [])])
+        rows.sort(key=lambda r: (-r[2], -r[3], -r[4], r[5] or 10**6, str(r[0] or r[1]).casefold()))
+        if not rows:
+            notes.append(f"{name} has no {m} set won here.")
+            continue
+        listed = rows[:top]
+        if not any(r[4] for r in listed):
+            notes.append(f"No opponent {name} beat in {m} here has an official top 8: say so. best is their best placement.")
+        notes.append(f"{name} has beaten {len(rows)} different opponent{'' if len(rows) == 1 else 's'} in {m} here.")
+        out.append(table(f"the best players {name} has beaten in {m}" + (
+            ": in the latest set won, the team beaten and the partner" if m == "2v2" else ""),
+            ["opponent", "opponent_id", "opponents_wins", "opponents_medals", "opponents_top8s", "opponents_best", "sets_won",
+             "sets_lost", "latest_event", "date", "score", *(["team_beaten", "partner"] if m == "2v2" else [])], listed))
+    return observation("notable_wins", ", ".join([SCOPE, *(["sets in " + mode] if mode else ["1v1 and 2v2 sets"]),
+                                                  *narrow.said]), notes, out, query.ran,
+                       player={"player_id": player, "name": name}, event=narrow.found and narrow.found.about)
 
 
 # win_chain
@@ -2554,4 +2617,20 @@ TEMPLATES = {t.name: t for t in (
          "region": REGION,
          "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
         ("player_id", "target_id"), win_chain, needs_records=True),
+    Template(  # needs_records: not offered on eval-v1, as win_chain
+        "notable_wins",
+        "The best players one player has beaten at official events, 1v1 and 2v2 in a table each, ranked by the opponent's own"
+        " official wins, medals and top 8s, with the sets won and lost against them and the latest set won: its event, date"
+        " and score, and in 2v2 the team beaten and the partner. Use it for a player's notable, best, biggest or most"
+        " impressive wins, or the best players they've beaten, narrowed to a mode, a year, a time window, a region or an"
+        " event when the question is. Wins over a better seed are upsets, and tournaments won are player_results with top=1.",
+        {"player_id": {"type": "integer", "description": "the player's player_id, from resolve_player"},
+         "top": {"type": "integer", "description": "how many opponents in each mode: 5 (the default)"},
+         "mode": {"type": "string", "enum": ["1v1", "2v2"], "description": "one mode only; leave out for both"},
+         "year": {"type": "integer", "description": "one calendar year only, such as 2026"},
+         "since": {"type": "string", "description": "only from this day on, included: 2025-10-01, 2025-10 or 2025"},
+         "until": {"type": "string", "description": "only up to this day, included: 2024-12-31, 2024-12 or 2024"},
+         "region": REGION,
+         "event": {"type": "string", "description": "one event or series only: its name as the question writes it"}},
+        ("player_id",), notable_wins, needs_records=True),
 )}

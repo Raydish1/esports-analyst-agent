@@ -57,6 +57,8 @@ class LabelTest(unittest.TestCase):
         self.assertEqual(label("rank_players", {"by": "wins", "mode": "1v1"}), "Ranking players by tournament wins in 1v1")
         self.assertEqual(label("rank_players", {"placement": 33, "mode": "1v1"}), "Counting who placed 33rd the most in 1v1")
         self.assertEqual(label("win_streaks", {"mode": "2v2"}), "Finding the longest win streaks in 2v2")
+        self.assertEqual(label("notable_wins", {"player_id": 142100, "mode": "2v2"}, self.NAMES),
+                         "Finding the best players megD has beaten in 2v2")
         self.assertEqual(label("win_chain", {"player_id": 142100, "target_id": 1}, self.NAMES),
                          "Finding the shortest chain of wins from megD to a player")
         self.assertEqual(label("last_sets", {"player_id": 142100, "top": 1, "year": 2025}, self.NAMES), "Finding the last set of each win for megD in 2025")

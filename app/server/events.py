@@ -136,6 +136,8 @@ def tool_label(name, arguments, names=None):
     if name == "last_sets":
         what = "the last set of each win" if top == 1 else "the last set at each event"
         return f"Finding {what} for {who('player_id')}{scope(arguments)}"
+    if name == "notable_wins":
+        return f"Finding the best players {who('player_id')} has beaten{scope(arguments)}"
     if name == "win_chain":
         return f"Finding the shortest chain of wins from {who('player_id')} to {who('target_id')}{scope(arguments)}"
     if name == "longest_spans":

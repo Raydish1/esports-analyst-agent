@@ -2,6 +2,21 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-30: a player's notable wins
+
+**What prompted it.** Six questions in the same hour asked for a player's notable or best wins. One answer gave a player 214
+wins over someone they had beaten twice. Others covered 1v1 alone, or listed the opponents beaten most often.
+
+**The causes.** No tool answers it. The model joined the head-to-head view to the results, which counts each win once per
+result, or used `rank_pairs`, which ranks by sets.
+
+**What changed.** `notable_wins(player_id, top, mode, year, since, until, event, region)`: the best players someone has beaten,
+1v1 and 2v2 in a table each. They're ranked by the opponent's own official wins, then medals, then top 8s. Each row has the sets
+won and lost against them and the latest set won, and in 2v2 the team beaten and the partner. Like `win_chain`, it isn't
+offered on eval-v1.
+
+**Offline.** On the live build it took about a second at most, and gave the wins found by hand for all five players asked about.
+
 ## 2026-12-30: chains of wins between two players
 
 **What prompted it.** Five questions on the live site in one hour asked how many "match win degrees" a player is from

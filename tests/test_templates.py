@@ -909,6 +909,27 @@ class WinChainTest(Fixture):
         self.assertIn("win_chain", react.prompt(self.path, 8))
 
 
+class NotableWinsTest(Fixture):
+    def test_opponents_beaten_rank_by_their_own_record_in_each_mode(self):
+        out = self.call("notable_wins", player_id=A)
+        singles, doubles = self.rows(out, "the best players A has beaten in 1v1"), self.rows(out, "the best players A has beaten in 2v2")
+        self.assertEqual([(r[1], r[6], r[7]) for r in singles], [(B, 3, 0), (D, 1, 0)])  # not C, whom A never beat
+        db = sqlite3.connect(self.path)
+        for r in singles + doubles:  # the opponent's whole record, never multiplied by the sets
+            self.assertEqual(tuple(r[2:6]), db.execute(
+                "SELECT SUM(placement = 1), SUM(placement <= 3), SUM(placement <= 8), MIN(placement) FROM v_results"
+                " WHERE player_id = ?", (r[1],)).fetchone())
+        db.close()
+        self.assertEqual([(r[1], *r[10:]) for r in doubles], [(C, "3-2", "C / D", "B"), (D, "3-2", "C / D", "B")])
+        self.assertIn("ranked by their official wins, then medals, then top 8s", " ".join(out["notes"]))
+
+    def test_a_mode_with_no_win_says_so(self):
+        out = self.call("notable_wins", player_id=C, top=1)
+        self.assertEqual([r[1] for r in self.rows(out, "the best players C has beaten in 1v1")], [A])
+        self.assertEqual(len(out["tables"]), 1)
+        self.assertIn("C has no 2v2 set won here.", out["notes"])
+
+
 class DominantWinsTest(Fixture):
     def test_wins_by_the_dominance_rule_and_the_flawless_ones(self):
         rows = self.rows(self.call("dominant_wins", top=10), "official wins, the most dominant first")  # audit a35
