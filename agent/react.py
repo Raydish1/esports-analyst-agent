@@ -66,8 +66,9 @@ from number_check import (Claim, Evidence, Window, claims as number_claims, left
                           without)
 from templates import PLAYER_ARGUMENTS, TEMPLATES  # noqa: E402
 from tools import (CONFIDENT, SNAPSHOT, SQL_SECONDS, TOKEN_BUDGET, EventResolver, Resolver, connect,  # noqa: E402
-                   ROUNDS_RESTART, SETS_COUNTED, counts_sets_by_placement, has_records, has_rounds, mixed_conditions, name_filters,
-                   orders_by_round, player_ids, region_guesses, run_sql, tables)
+                   ROUNDS_RESTART, SETS_COUNTED, USE_WIN_CHAIN, chains_wins, counts_sets_by_placement, has_records,
+                   has_rounds, mixed_conditions, name_filters, orders_by_round, player_ids, region_guesses, run_sql,
+                   tables)
 
 MODEL = "qwen3:30b"  # the web app reads it too (app/server/runner.py on claude/web-app)
 OPTIONS = {"num_ctx": 32768, "num_predict": 8192}  # plus the seed. The comparison's 16,384-token context is too small
@@ -708,6 +709,8 @@ class Tools:
         if name == "run_sql":
             value = arguments.get("query")
             if isinstance(value, str) and value.strip():
+                if "win_chain" in self.names and chains_wins(value):
+                    return {"error": USE_WIN_CHAIN}
                 if orders_by_round(value):
                     return {"error": ROUNDS_RESTART}
                 guesses = region_guesses(value, self.events)

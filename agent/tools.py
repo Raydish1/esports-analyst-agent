@@ -696,6 +696,30 @@ def orders_by_round(sql):
     return bool(ROUND_ORDER.search(bare)) and not re.search(r"\b(?:bracket_group|in_last_bracket)\b", bare, re.I)
 
 
+WIN_VIEWS = re.compile(r"\b(?:v_sets_1v1|v_head_to_head_1v1|v_match_results)\b", re.I)
+CHAIN_ENDS = re.compile(r"\b(?:winner_id|loser_id|player_id|opponent_id)\s*=\s*(\d+)|\b(\d+)\s+in\s*\(\s*select\b"
+                        r"|\bselect\s+(?:distinct\s+)?(\d+)\s*(?:as\b|,)", re.I)
+USE_WIN_CHAIN = ("This looks for a chain of wins between two players in SQL, which takes too long and shows no names. Call"
+                 " win_chain with player_id and target_id: it gives the fewest wins from one to the other, each link, and"
+                 " how far the first is from someone who has beaten the second.")
+
+
+def chains_wins(sql):
+    """Whether a query searches for a chain of wins from one player to another: two players' IDs, and the sets read
+    recursively or three levels deep. Live, those ran out of time or gave a length with no names (2026-12-30). One
+    level ("did A beat anyone who beat B") is fast and stays."""
+    bare = re.sub(r"--[^\n]*|/\*.*?\*/", " ", re.sub(r"'(?:[^']|'')*'", "''", sql), flags=re.S)
+    recursive = bool(re.search(r"\bwith\s+recursive\b", bare, re.I))
+    ids = re.findall(r"\b(?!20\d\d\b)\d{3,}\b", bare) if recursive else ()  # there an ID can stand anywhere
+    players = {n for found in CHAIN_ENDS.findall(bare) for n in found if len(n) > 1} | set(ids)  # 0 and 1 are depths
+    if len(players) < 2:
+        return False
+    levels = len(re.findall(r"\b(?:winner_id|loser_id|opponent_id)\s+in\s*\(\s*select\b"
+                            r"|\w+\.(?:winner_id|player_id)\s*=\s*\w+\.loser_id|\w+\.loser_id\s*=\s*\w+\.winner_id",
+                            bare, re.I))
+    return bool(WIN_VIEWS.search(bare)) and (recursive or levels > 1)
+
+
 def tables(observation):
     """Every table an observation holds, as (columns, rows): a query's own result, or each table of a template's
     (agent/templates.py). A table too large to show has no rows."""

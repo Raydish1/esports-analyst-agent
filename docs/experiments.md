@@ -2,6 +2,22 @@
 
 One entry per experiment, newest first: what it asked, how it was set up, what it found, and what it decided. Results are in `eval/results/`. The models' full replies, thinking included, are in `data/experiments/` (git-ignored).
 
+## 2026-12-30: what the live questions still got wrong
+
+**What prompted it.** The hour's failed questions, asked again on a local server with Gemini. Most were right, and two weren't:
+- "boomie stats" still ended with "These results include five events where he was a no-show". The note gave the count before it
+  said to leave it out.
+- "how many match win degrees is hexeract away from someone who has beaten sandstorm" searched in SQL first. Once it reached
+  `win_chain` at the last step, and once it answered 2 from SQL with no names in the chain.
+
+**What changed.**
+- Over a whole record, the notes of `player_results` say what the no-show and DQ columns mark, with no count. For one event they
+  still say it in full.
+- `run_sql` sends a search for a chain of wins between two players to `win_chain`: a recursive one, or one three levels deep.
+
+**How it was measured.** The check caught only chain searches among the 821 different queries on record. One level, such as
+"did A beat anyone who beat B", is fast and still runs.
+
 ## 2026-12-30: DQs left out of profiles, the best teammate, and clans
 
 **What prompted it.** Three smaller things in the same hour's questions:

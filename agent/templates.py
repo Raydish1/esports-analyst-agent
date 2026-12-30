@@ -579,17 +579,22 @@ def player_results(query, tools, player_id, top=None, mode=None, year=None, even
         n, one = len(missed), len(missed) == 1
         what = (f"{n} no-show{'' if one else 's'} (DQs), where {name} was placed without playing a set, every set being a DQ"
                 " or a forfeit")
+        # Over a whole record the note gives no count: with one, "boomie stats" ended on five no-shows (2026-12-30)
         notes.append(f"Left out: {what}. Say so." if played_only else
-                     f"These include {what}: the no_shows column marks {'it' if one else 'them'}. {ONLY_IF_ASKED} If the"
-                     " question leaves DQs out, call this again with played_only=true.")
+                     (f"These include {what}: the no_shows column marks {'it' if one else 'them'}." if found else
+                      "The no_shows column marks the placements given without playing a set, every set a DQ or a forfeit.")
+                     + f" {ONLY_IF_ASKED} If the question leaves DQs out, call this again with played_only=true.")
     elif played_only:
         notes.append(f"{name} has no no-shows (DQs) among these: they played at least a set at each, where the data has sets.")
-    if left:
+    if left and not found:
+        notes.append("The dqd_after_playing column marks the events they played at and were then DQ'd from: their last set"
+                     f" there was a DQ they lost. Those are DQs, but not no-shows. {ONLY_IF_ASKED}")
+    elif left:
         named = [f"{event_name(r[1], r[2])} ({r[3]})" for r in listed if r[7] in left]
         some = joined(named[-DQS_NAMED:]) + (f", the latest {DQS_NAMED} of them" if len(named) > DQS_NAMED else "")
         notes.append(f"{name} played at {some}, and was then DQ'd: their last set there was a DQ they lost. So they did DQ"
                      f" from {'that event' if len(left) == 1 else f'those {len(left)} events'}, though it isn't a no-show"
-                     f" (the dqd_after_playing column). {ONLY_IF_ASKED}")
+                     " (the dqd_after_playing column).")
     elif found and listed and not missed and all(ended.get(r[8]) == 0 for r in listed):
         notes.append(f"{name} didn't DQ from {'this event' if len(listed) == 1 else 'any of these events'}: their last set"
                      " there wasn't a DQ they lost.")

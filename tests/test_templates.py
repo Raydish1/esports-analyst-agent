@@ -744,7 +744,9 @@ class NoShowsTest(Fixture):
         out = self.call("player_results", player_id=F, mode="1v1")
         tally = next(t for t in out["tables"] if t["what"].startswith("how many times"))
         self.assertEqual((tally["columns"][-1], tally["rows"][-1]), ("no_shows", ["1v1", 33, 1, 1]))
-        self.assertTrue(any("1 no-show (DQs), where F was placed without playing a set" in n for n in out["notes"]))
+        said = " ".join(out["notes"])  # over a whole record, no count to repeat: live, "boomie stats" ended on it
+        self.assertIn("The no_shows column marks the placements given without playing a set", said)
+        self.assertNotIn("1 no-show", said)
         self.assertIn(templates.ONLY_IF_ASKED, " ".join(out["notes"]))  # a general profile leaves them out (2026-12-30)
         for word in (True, "true"):
             played = self.call("player_results", player_id=F, mode="1v1", played_only=word)

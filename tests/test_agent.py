@@ -236,6 +236,22 @@ class PossessiveTest(Fixture):
         self.assertIsNone(tools.possessive("abs"))  # too short to have an ending
         self.assertEqual(tools.possessive("megds"), "megd")
 
+    def test_a_chain_of_wins_searched_for_in_sql_goes_to_win_chain(self):  # live and in a test of it, 2026-12-30
+        beat = "SELECT winner_id FROM v_sets_1v1 WHERE loser_id"
+        search = ("WITH RECURSIVE s(p, d) AS (SELECT 154836, 0 UNION SELECT v.loser_id, d + 1 FROM s JOIN v_sets_1v1 v"
+                  " ON v.winner_id = s.p WHERE d < 5) SELECT MIN(d) FROM s WHERE p = 74433")
+        nested = f"SELECT 1 FROM v_sets_1v1 WHERE winner_id = 154836 AND loser_id IN ({beat} IN ({beat} = 74433))"
+        for sql in (search, nested):
+            self.assertTrue(react.chains_wins(sql), sql)
+        for sql in (f"SELECT COUNT(*) FROM v_sets_1v1 WHERE winner_id = 154836 AND loser_id IN ({beat} = 74433)",  # fast
+                    f"SELECT DISTINCT winner_id FROM v_sets_1v1 WHERE loser_id IN ({beat} = 74433)",
+                    "SELECT wins FROM v_head_to_head_1v1 WHERE player_id = 154836 AND opponent_id = 74433"):
+            self.assertFalse(react.chains_wins(sql), sql)
+        old = react.Tools(self.path)  # a build without win_chain: nothing to point to
+        self.assertNotIn("win_chain", str(old.call("run_sql", {"query": search}).get("error")))
+        old.names.add("win_chain")
+        self.assertEqual(old.call("run_sql", {"query": search})["error"], react.USE_WIN_CHAIN)
+
     def test_a_clan_is_nothing_to_look_up_and_no_player_is_offered_for_it(self):  # live, 2026-12-30
         self.assertEqual(mentions.words("what is gimmick clan"), ([], []))
         self.assertEqual(mentions.words("is raydish in the gimmick clan"), (["raydish"], []))
